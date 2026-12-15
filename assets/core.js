@@ -160,7 +160,7 @@ const AUTHOR = {
 };
 function siteFooter() {
   return "<footer class='who'><div class='who-in'><div class='who-t'><small>만든 사람</small><b>" + AUTHOR.name + "</b>" +
-    "<p>모든 공부는 종이에 먼저 손으로 정리한다. 틀린 곳을 발견하면 <a href='" + AUTHOR.issues + "' target='_blank' rel='noopener'>이슈</a>로 알려 주면 고친다.</p></div>" +
+    "<p>겸손하고 꾸준하게 공부해 나가겠습니다.<br>문의는 연락처로 부탁드립니다.</p></div>" +
     "<div class='who-l'>" + AUTHOR.links.map(([k, v, h]) =>
       (h ? "<a href='" + h + "'" + (h.startsWith("http") ? " target='_blank' rel='noopener'" : "") + ">" : "<span>") +
       "<small>" + k + "</small>" + esc(v) + (h ? "</a>" : "</span>")).join("") + "</div></div></footer>";
