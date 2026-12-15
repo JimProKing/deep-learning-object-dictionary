@@ -169,13 +169,20 @@ function dockHTML() {   // 윗줄: 누르면 이동하는 곳 · 아랫줄: 누�
   const go = AUTHOR.links.filter(l => l.h), cp = AUTHOR.links.filter(l => !l.h);
   return "<div class='dock' id='dock'><div class='dock-go'>" + go.map(l =>
       "<a href='" + l.h + "' target='_blank' rel='noopener' aria-label='" + l.k + " " + esc(l.v) + "' data-tip='" + l.k + " · " + esc(l.v) + "'>" + l.i + "</a>").join("") +
+    "<button type='button' class='dock-x' aria-label='연락처와 하단 가리기' data-tip='가리기'><svg viewBox='0 0 16 16'><path d='M3.5 6l4.5 4.5L12.5 6' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg></button>" +
     "</div><div class='dock-cp'>" + cp.map(l =>
       "<button type='button' data-copy='" + l.copy + "' aria-label='" + l.k + " " + l.copy + " 복사' data-tip='누르면 복사'>" + l.i + "<span>" + esc(l.v) + "</span></button>").join("") +
-    "</div></div>";
+    "</div><button type='button' class='dock-open' aria-label='연락처와 하단 보이기'>연락처 보기</button></div>";
 }
 document.addEventListener("DOMContentLoaded", () => {
   document.body.insertAdjacentHTML("beforeend", dockHTML());
-  document.getElementById("dock").addEventListener("click", e => {
+  const dock = document.getElementById("dock");
+  // 가리기: 연락처 띠와 맨 아래 문구 띠를 함께 접는다. 다시 열 때까지 기억한다
+  const hide = on => { dock.classList.toggle("off", on); document.body.classList.toggle("who-off", on); try { localStorage.setItem("dock-off", on ? "1" : ""); } catch (e) {} };
+  try { if (localStorage.getItem("dock-off")) hide(true); } catch (e) {}
+  dock.addEventListener("click", e => {
+    if (e.target.closest(".dock-x")) return hide(true);
+    if (e.target.closest(".dock-open")) return hide(false);
     const b = e.target.closest("[data-copy]");
     if (!b) return;
     const done = () => { b.dataset.tip = "복사됨"; b.classList.add("show"); setTimeout(() => { b.dataset.tip = "누르면 복사"; b.classList.remove("show"); }, 1500); };
