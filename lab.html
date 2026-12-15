@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>실습설명서 · 딥러닝 객체 사전</title>
+<link rel="stylesheet" href="assets/style.css">
+<style>
+.wrap { display: grid; grid-template-columns: 268px minmax(0, 1fr); align-items: start; }
+aside { position: sticky; top: 54px; height: calc(100vh - 54px); overflow-y: auto; padding: 16px 12px 40px 18px; border-right: 1.5px solid var(--line); }
+aside input { width: 100%; font: inherit; font-size: 14.5px; padding: 8px 12px; border: 1.5px solid var(--ink); border-radius: 999px; background: #fff; margin-bottom: 12px; }
+aside h4 { margin: 16px 0 4px; font-size: 12.5px; letter-spacing: .04em; display: flex; align-items: center; gap: 7px; color: var(--ink2); }
+aside h4 i { width: 10px; height: 10px; border-radius: 3px; background: var(--gc); }
+aside a.o { display: flex; justify-content: space-between; gap: 8px; text-decoration: none; padding: 4px 10px; border-radius: 8px; font-size: 14.5px; font-weight: 600; }
+aside a.o span { color: var(--mute); font: 500 12px var(--mono); }
+aside a.o:hover { background: var(--paper2); }
+aside a.o.on { background: var(--ink); color: var(--paper); }
+aside a.o.on span { color: #c9cedb; }
+aside .hits a { display: block; text-decoration: none; padding: 6px 10px; border-radius: 8px; font-size: 14px; line-height: 1.4; }
+aside .hits a:hover { background: var(--paper2); }
+aside .hits small { display: block; color: var(--mute); font-size: 12px; }
+
+main { max-width: 1120px; padding: 30px 40px 120px; margin: 0 auto; width: 100%; }
+.ohead { margin-bottom: 26px; }
+.ohead .g { font-size: 13px; font-weight: 700; color: var(--gc); letter-spacing: .03em; }
+.ohead h1 { margin: 2px 0 2px; font-size: 44px; letter-spacing: -.04em; line-height: 1.15; display: inline; background: linear-gradient(transparent 55%, var(--orange) 55%); padding: 0 6px 0 2px; }
+.ohead .en { font: 500 16px var(--mono); color: var(--mute); margin-left: 12px; }
+.ohead .one { font-size: 19px; margin: 14px 0 14px; }
+.rel { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; font-size: 13.5px; color: var(--ink2); margin: 5px 0; }
+.rel b { width: 92px; flex: none; font-weight: 600; }
+.toc { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 4px 20px; margin: 20px 0 0; padding: 14px 18px; background: var(--paper2); border-radius: 12px; }
+.toc a { text-decoration: none; font-size: 14.5px; display: flex; gap: 9px; padding: 2px 0; }
+.toc a:hover span:last-child { background: linear-gradient(transparent 60%, var(--mint) 60%); }
+.toc a span:first-child { font: 700 12px/1.9 var(--mono); color: var(--gc); }
+.mynote { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 18px; }
+.mynote a { display: block; width: 150px; text-decoration: none; font-size: 12px; color: var(--ink2); text-align: center; }
+.mynote img { width: 150px; height: 96px; object-fit: cover; border: 1.5px solid var(--ink); border-radius: 6px; display: block; margin-bottom: 3px; background: #fff; }
+.pn { display: flex; justify-content: space-between; gap: 16px; margin-top: 40px; }
+.pn a { flex: 1; text-decoration: none; border: 1.5px solid var(--ink); border-radius: 12px; padding: 12px 18px; background: #fff; font-weight: 700; font-size: 17px; }
+.pn a small { display: block; font-weight: 500; color: var(--mute); font-size: 12.5px; }
+.pn a:hover { background: var(--yellow); }
+.pn a.n { text-align: right; }
+.tools { position: fixed; right: 20px; bottom: 20px; z-index: 30; display: flex; gap: 8px; }
+.tools button { border: 1.5px solid var(--ink); background: var(--ink); color: var(--paper); border-radius: 999px; padding: 9px 18px; font-size: 14px; font-weight: 700; box-shadow: 3px 3px 0 var(--orange); }
+
+/* 촬영 모드: 모듈 한 장씩 */
+body.focus aside, body.focus .ohead, body.focus .pn, body.focus .top { display: none; }
+body.focus .wrap { display: block; }
+body.focus main { max-width: 1440px; padding: 16px 40px 70px; min-height: 100vh; display: flex; flex-direction: column; justify-content: center; }
+body.focus .mod { display: none; margin: 0; padding: 34px 42px 32px; }
+body.focus .mod.cur { display: block; }
+body.focus .mod h3 { font-size: 36px; }
+body.focus .mod .key { font-size: 22px; }
+body.focus .mod .ex { font-size: 19px; }
+body.focus .cg-c pre { font-size: 17px; }
+body.focus .cg { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+body.focus .cg-n { font-size: 17px; }
+body.focus .mx td { min-width: 46px; height: 46px; font-size: 19px; }
+.fbar { display: none; }
+body.focus .fbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; height: 54px; align-items: center; gap: 14px; padding: 0 22px; background: var(--paper); border-top: 1.5px solid var(--ink); z-index: 25; font-size: 14px; }
+.fbar .dots { display: flex; gap: 5px; flex: 1; flex-wrap: wrap; }
+.fbar .dots i { width: 22px; height: 7px; border-radius: 4px; background: var(--line); cursor: pointer; }
+.fbar .dots i.on { background: var(--ink); }
+.fbar b { font-size: 15px; }
+.fbar kbd { font: 600 12px var(--mono); border: 1px solid var(--ink2); border-radius: 4px; padding: 1px 6px; background: #fff; }
+body.focus .tools { display: none; }
+@media (max-width: 900px) {
+  .wrap { grid-template-columns: 1fr; }
+  aside { position: static; height: auto; max-height: 42vh; border-right: 0; border-bottom: 1.5px solid var(--line); }
+  main { padding: 22px 14px 100px; }
+  .ohead h1 { font-size: 32px; }
+}
+</style>
+</head>
+<body>
+<div id="top"></div>
+<div class="wrap">
+  <aside>
+    <input id="q" type="search" placeholder="찾기 (예: shape)" autocomplete="off">
+    <div id="nav"></div>
+  </aside>
+  <main id="main"></main>
+</div>
+<div class="fbar"><b id="fname"></b><div class="dots" id="dots"></div><span><kbd>←</kbd> <kbd>→</kbd> 넘기기 · <kbd>Esc</kbd> 나가기</span></div>
+<div class="tools"><button id="fbtn" title="모듈을 한 장씩 크게 본다 (F)">촬영 모드</button></div>
+
+<script src="assets/core.js"></script>
+<script src="assets/load.js"></script>
+<script>
+document.getElementById("top").innerHTML = topbar("lab.html");
+const $ = s => document.querySelector(s);
+const order = LAB.groups.flatMap(g => LAB.inGroup(g.id));
+let cur = null, curMod = 0;
+
+function nav() {
+  $("#nav").innerHTML = LAB.groups.map(g => {
+    const os = LAB.inGroup(g.id);
+    if (!os.length) return "";
+    return "<h4 style='--gc:" + g.color + "'><i></i>" + g.name + "</h4>" + os.map(o =>
+      "<a class='o" + (cur === o ? " on" : "") + "' href='#" + o.id + "'>" + o.name + "<span>" + o.mods.length + "</span></a>").join("");
+  }).join("");
+}
+
+function chip(o) { return "<a class='chip' style='--gc:" + LAB.group(o.g).color + "' href='#" + o.id + "'><i></i>" + o.name + "</a>"; }
+
+function show(o, modId) {
+  cur = o;
+  const g = LAB.group(o.g), i = order.indexOf(o), p = order[i - 1], n = order[i + 1];
+  const needs = o.needs.map(id => LAB.byId[id]).filter(Boolean), used = LAB.usedBy(o.id), notes = LAB.notesOf(o.id);
+  $("#main").innerHTML =
+    "<div class='ohead' style='--gc:" + g.color + "'><div class='g'>" + g.name + " · " + g.one + "</div>" +
+    "<h1>" + o.name + "</h1><span class='en'>" + esc(o.en) + "</span>" +
+    "<p class='one'>" + fmt(o.one) + "</p>" +
+    (needs.length ? "<div class='rel'><b>먼저 알 것</b>" + needs.map(chip).join("") + "</div>" : "") +
+    (used.length ? "<div class='rel'><b>이게 쓰이는 곳</b>" + used.map(chip).join("") + "</div>" : "") +
+    "<div class='toc'>" + o.mods.map(m => "<a href='#" + o.id + "--" + m.id + "'><span>" + m.no + "</span><span>" + fmt(m.t) + "</span></a>").join("") + "</div>" +
+    (notes.length ? "<div class='mynote'>" + notes.map(x => "<a href='showcase.html#" + o.id + "'><img loading='lazy' src='" + x.img + "' alt=''>내 필기 · " + esc(x.cap) + "</a>").join("") + "</div>" : "") +
+    "</div>" +
+    o.mods.map(m => modHTML(m, o)).join("") +
+    "<div class='pn'>" + (p ? "<a href='#" + p.id + "'><small>← 앞 객체</small>" + p.name + "</a>" : "<span></span>") +
+    (n ? "<a class='n' href='#" + n.id + "'><small>다음 객체 →</small>" + n.name + "</a>" : "<span></span>") + "</div>";
+  nav();
+  document.title = o.name + " · 실습설명서";
+  curMod = Math.max(0, o.mods.findIndex(m => m.id === modId));
+  focusPaint();
+  if (modId && !document.body.classList.contains("focus")) {
+    const el = document.getElementById(o.id + "--" + modId);
+    el && el.scrollIntoView();
+  } else window.scrollTo(0, 0);
+  const on = $("aside a.on"); on && on.scrollIntoView({ block: "nearest" });
+}
+
+function route() {
+  const [oid, mid] = decodeURIComponent(location.hash.slice(1)).split("--");
+  const o = LAB.byId[oid] || order[0];
+  if (!o) { $("#main").innerHTML = "<p>데이터가 없다.</p>"; return; }
+  if (o === cur && mid) {
+    curMod = Math.max(0, o.mods.findIndex(m => m.id === mid)); focusPaint();
+    if (!document.body.classList.contains("focus")) { const el = document.getElementById(o.id + "--" + mid); el && el.scrollIntoView(); }
+  } else show(o, mid);
+}
+addEventListener("hashchange", route);
+
+/* 긴 코드 줄은 글자를 줄여 칸에 맞춘다. 촬영 모드에서는 모듈이 한 화면에 들어오게 줄인다 */
+function fit() {
+  const f = document.body.classList.contains("focus");
+  document.querySelectorAll(".mod").forEach(el => {
+    el.style.zoom = "";
+    if (f && !el.classList.contains("cur")) return;
+    el.querySelectorAll(".cg").forEach(cg => {
+      const pres = cg.querySelectorAll(".cg-c pre");
+      pres.forEach(p => p.style.fontSize = "");
+      let r = 1;
+      cg.querySelectorAll(".cg-c").forEach(c => { const need = c.scrollWidth, have = c.clientWidth; if (need > have + 1) r = Math.min(r, (have - 28) / (need - 28)); });
+      if (r < 1) { const base = parseFloat(getComputedStyle(pres[0]).fontSize); pres.forEach(p => p.style.fontSize = Math.max(11.5, Math.floor(base * r * 10) / 10) + "px"); }
+    });
+    if (f) { const avail = innerHeight - 54 - 34, h = el.getBoundingClientRect().height; if (h > avail) el.style.zoom = Math.max(.7, avail / h); }
+  });
+}
+addEventListener("resize", fit);
+
+/* 촬영 모드 */
+function focusPaint() {
+  const mods = document.querySelectorAll(".mod");
+  mods.forEach((el, i) => el.classList.toggle("cur", i === curMod));
+  $("#fname").textContent = cur.name;
+  $("#dots").innerHTML = cur.mods.map((m, i) => "<i class='" + (i === curMod ? "on" : "") + "' data-i='" + i + "' title='" + esc(m.t) + "'></i>").join("");
+  fit();
+}
+function step(d) {
+  let i = curMod + d;
+  if (i < 0) { const p = order[order.indexOf(cur) - 1]; if (p) location.hash = p.id + "--" + p.mods[p.mods.length - 1].id; return; }
+  if (i >= cur.mods.length) { const n = order[order.indexOf(cur) + 1]; if (n) location.hash = n.id + "--" + n.mods[0].id; return; }
+  history.replaceState(null, "", "#" + cur.id + "--" + cur.mods[i].id);
+  curMod = i; focusPaint(); window.scrollTo(0, 0);
+}
+function setFocus(on) {
+  if (on) { // 지금 화면에 보이는 모듈에서 시작
+    const mods = [...document.querySelectorAll(".mod")];
+    const i = mods.findIndex(el => el.getBoundingClientRect().bottom > 120);
+    if (i >= 0) curMod = i;
+  }
+  document.body.classList.toggle("focus", on);
+  $("#fbtn").textContent = on ? "촬영 모드 끝" : "촬영 모드";
+  focusPaint();
+  if (!on) { const el = document.querySelectorAll(".mod")[curMod]; el && el.scrollIntoView(); } else window.scrollTo(0, 0);
+}
+$("#fbtn").onclick = () => setFocus(!document.body.classList.contains("focus"));
+$("#dots").onclick = e => { if (e.target.dataset.i) step(+e.target.dataset.i - curMod); };
+addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  const f = document.body.classList.contains("focus");
+  if (e.key === "f" || e.key === "F") setFocus(!f);
+  else if (e.key === "Escape" && f) setFocus(false);
+  else if (f && (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown")) { e.preventDefault(); step(1); }
+  else if (f && (e.key === "ArrowLeft" || e.key === "PageUp")) { e.preventDefault(); step(-1); }
+  else if (e.key === "/") { e.preventDefault(); $("#q").focus(); }
+});
+
+/* 찾기 */
+$("#q").addEventListener("input", e => {
+  const q = e.target.value.trim().toLowerCase();
+  if (!q) return nav();
+  const hits = [];
+  for (const o of order) {
+    if ((o.name + " " + o.en).toLowerCase().includes(q)) hits.push([o.id, o.name, o.one]);
+    for (const m of o.mods)
+      if ((m.t + " " + m.key + " " + (m.ex || "") + " " + (m.code || []).map(c => c[0]).join(" ")).toLowerCase().includes(q))
+        hits.push([o.id + "--" + m.id, m.t, o.name]);
+  }
+  $("#nav").innerHTML = "<div class='hits'>" + (hits.slice(0, 60).map(h => "<a href='#" + h[0] + "'>" + fmt(h[1]) + "<small>" + fmt(h[2]) + "</small></a>").join("") || "<p style='color:var(--mute);font-size:14px;padding:0 10px'>없다.</p>") + "</div>";
+});
+route();
+</script>
+</body>
+</html>

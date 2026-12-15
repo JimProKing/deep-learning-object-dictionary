@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>마인드맵 · 딥러닝 객체 사전</title>
+<link rel="stylesheet" href="assets/style.css">
+<style>
+html, body { height: 100%; overflow: hidden; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 420px; height: calc(100vh - 54px); }
+.canvas { position: relative; overflow: hidden; background:
+  linear-gradient(var(--rule) 1px, transparent 1px) 0 0 / 100% 32px, var(--paper); cursor: grab; }
+.canvas.drag { cursor: grabbing; }
+svg#map { width: 100%; height: 100%; display: block; user-select: none; }
+.bar { position: absolute; left: 16px; top: 14px; display: flex; gap: 6px; flex-wrap: wrap; z-index: 5; }
+.bar button { border: 1.5px solid var(--ink); background: #fff; border-radius: 999px; padding: 5px 14px; font-size: 13.5px; font-weight: 700; }
+.bar button.on { background: var(--ink); color: var(--paper); }
+.bar .gap { width: 10px; }
+.hint { position: absolute; left: 16px; bottom: 12px; font-size: 12.5px; color: var(--ink2); background: rgba(251,248,241,.9); padding: 3px 10px; border-radius: 8px; }
+.legend { position: absolute; right: 14px; top: 14px; font-size: 12.5px; background: rgba(255,253,248,.95); border: 1.5px solid var(--line); border-radius: 10px; padding: 8px 12px; line-height: 1.9; }
+.legend i { display: inline-block; width: 26px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 7px; }
+
+.nd { cursor: pointer; }
+.nd rect { fill: #fff; stroke: var(--ink); stroke-width: 1.5; }
+.nd text { font: 600 14px var(--sans); fill: var(--ink); dominant-baseline: central; pointer-events: none; }
+.nd.d0 rect { fill: var(--ink); } .nd.d0 text { fill: var(--paper); font-size: 19px; font-weight: 800; }
+.nd.d1 text { font-size: 16px; font-weight: 800; fill: #fff; }
+.nd.d1 rect { stroke-width: 0; }
+.nd.d3 rect { stroke-width: 1; stroke: var(--line); fill: var(--card); }
+.nd.d3 text { font-size: 13px; font-weight: 500; }
+.nd .cnt { font: 600 11px var(--mono); fill: var(--mute); }
+.nd:hover rect { filter: brightness(.96); }
+.nd.sel rect { stroke: var(--pen) !important; stroke-width: 3.5px !important; }
+.nd.need rect { fill: var(--orange); } .nd.used rect { fill: #cfe3ff; }
+.dim .nd:not(.sel):not(.need):not(.used):not(.keep) { opacity: .28; }
+.dim .lk:not(.keep) { opacity: .15; }
+.lk { fill: none; stroke-width: 2; opacity: .75; }
+.dep { fill: none; stroke-width: 2.5; stroke-dasharray: 6 5; }
+.dep.n { stroke: #e08a00; } .dep.u { stroke: var(--blue); }
+.fe { fill: none; stroke: #b9bfcc; stroke-width: 1.6; }
+.fe.n { stroke: #e08a00; stroke-width: 3; } .fe.u { stroke: var(--blue); stroke-width: 3; }
+.dim .fe:not(.n):not(.u) { opacity: .18; }
+.lay { font: 700 13px var(--sans); fill: var(--mute); }
+
+.panel { border-left: 1.5px solid var(--ink); background: var(--card); overflow-y: auto; padding: 22px 22px 60px; }
+.panel .g { font-size: 12.5px; font-weight: 700; color: var(--gc); }
+.panel h2 { margin: 2px 0 6px; font-size: 28px; letter-spacing: -.03em; line-height: 1.25; }
+.panel h2 span { background: linear-gradient(transparent 55%, var(--orange) 55%); }
+.panel .en { font: 500 13px var(--mono); color: var(--mute); }
+.panel p { margin: 10px 0; font-size: 16px; }
+.panel h5 { margin: 20px 0 6px; font-size: 12.5px; color: var(--ink2); letter-spacing: .03em; }
+.panel .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.panel ol { margin: 0; padding: 0; list-style: none; counter-reset: n; }
+.panel ol li { counter-increment: n; display: flex; gap: 9px; padding: 5px 6px; border-radius: 8px; cursor: pointer; font-size: 14.5px; line-height: 1.45; }
+.panel ol li:hover { background: var(--paper2); }
+.panel ol li::before { content: counter(n); font: 700 12px/1.8 var(--mono); color: var(--gc); }
+.panel .go { display: inline-block; margin-top: 18px; text-decoration: none; background: var(--ink); color: var(--paper); border-radius: 999px; padding: 8px 18px; font-weight: 700; font-size: 14px; }
+.panel .ex { background: #fff; border: 1.5px dashed var(--ink2); border-radius: 10px; padding: 10px 12px; font: 500 13px/1.6 var(--mono); overflow-x: auto; margin: 12px 0; }
+.panel .fig { overflow-x: auto; margin: 12px 0; zoom: .72; }
+.panel .fig svg { max-width: none; }
+.panel .trap { font-size: 14px; }
+.panel .trap b { color: var(--pen); margin-right: 7px; font-size: 12px; border: 1.5px solid var(--pen); border-radius: 5px; padding: 0 5px; }
+.panel .back { font-size: 13px; color: var(--blue); cursor: pointer; text-decoration: underline; }
+@media (max-width: 900px) { .stage { grid-template-columns: 1fr; grid-template-rows: 58vh 1fr; } .panel { border-left: 0; border-top: 1.5px solid var(--ink); } .legend { display: none; } }
+</style>
+</head>
+<body>
+<div id="top"></div>
+<div class="stage">
+  <div class="canvas" id="canvas">
+    <div class="bar">
+      <button data-v="tree" class="on">나무 · 전체 구조</button>
+      <button data-v="flow">흐름 · 위에서 아래로 쌓인다</button>
+      <span class="gap"></span>
+      <button data-a="open" class="tv">전부 펼치기</button>
+      <button data-a="close" class="tv">객체까지만</button>
+      <button data-a="fit">화면에 맞추기</button>
+    </div>
+    <div class="legend"><div><i style="border-color:#e08a00;border-top-style:dashed"></i>먼저 알아야 하는 것</div><div><i style="border-color:#2f6fd0;border-top-style:dashed"></i>이걸 알면 열리는 것</div></div>
+    <svg id="map"><g id="vp"></g></svg>
+    <div class="hint">끌어서 이동 · 휠로 확대 · 객체를 누르면 모듈이 펼쳐진다</div>
+  </div>
+  <div class="panel" id="panel"></div>
+</div>
+
+<script src="assets/core.js"></script>
+<script src="assets/load.js"></script>
+<script>
+document.getElementById("top").innerHTML = topbar("mindmap.html");
+const $ = s => document.querySelector(s), NS = "http://www.w3.org/2000/svg";
+const vp = $("#vp"), canvas = $("#canvas");
+let view = "tree", sel = null, T = { x: 40, y: 20, k: 1 };
+const open = new Set();            // 모듈까지 펼친 객체 id
+const shut = new Set();            // 접은 그룹 id
+
+const cv = document.createElement('canvas').getContext('2d'), FF = getComputedStyle(document.body).fontFamily;
+function tw(s, fs) { cv.font = '700 ' + fs + 'px ' + FF; return cv.measureText(s).width; }
+function plain(s) { return s.replace(/`|\*\*|==|!!/g, "").replace(/\s+/g, " "); }
+function el(tag, at, txt) { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (txt != null) e.textContent = txt; return e; }
+
+/* ---------- 나무 ---------- */
+function buildTree() {
+  const root = { d: 0, label: "딥러닝", kids: [], key: "root", side: 1 };
+  const gs = LAB.groups.filter(g => LAB.inGroup(g.id).length);
+  const total = LAB.objs.length; let acc = 0;
+  for (const g of gs) {
+    const os = LAB.inGroup(g.id);
+    const side = acc + os.length / 2 <= total / 2 ? 1 : -1;   // 앞쪽 절반은 오른쪽, 나머지는 왼쪽
+    acc += os.length;
+    const gn = { d: 1, label: g.name, g, key: "g:" + g.id, kids: [], cnt: os.length, side };
+    if (!shut.has(g.id)) for (const o of os) {
+      const on = { d: 2, label: o.name, g, o, key: "o:" + o.id, kids: [], cnt: o.mods.length, side };
+      if (open.has(o.id)) for (const m of o.mods) on.kids.push({ d: 3, label: plain(m.t), g, o, m, key: "m:" + o.id + "/" + m.id, kids: [], side });
+      gn.kids.push(on);
+    }
+    root.kids.push(gn);
+  }
+  const size = n => { n.fs = [19, 16, 14, 13][n.d]; n.w = tw(n.label, n.fs) + (n.d === 0 ? 36 : 24) + (n.cnt && n.d === 2 ? 30 : 0); n.h = [48, 36, 28, 23][n.d]; n.kids.forEach(size); };
+  size(root);
+  const X = [0, 150, 330, 0];
+  const ys = { "1": 0, "-1": 0 };
+  function lay(n) {
+    const sd = n.side;
+    n.x0 = n.d === 3 ? null : X[n.d];
+    if (!n.kids.length) { n.y = ys[sd]; ys[sd] += n.d === 3 ? 28 : n.d === 1 ? 44 : 36; }
+    else { if (n.d === 2) ys[sd] += 4; n.kids.forEach(lay); n.y = (n.kids[0].y + n.kids[n.kids.length - 1].y) / 2; if (n.d === 2) ys[sd] += 6; if (n.d === 1) ys[sd] += 16; }
+  }
+  root.kids.forEach(lay);
+  const maxH = Math.max(ys["1"], ys["-1"]);
+  (function place(n, px) {       // px = 부모의 바깥쪽 끝 (루트 중심에서의 거리)
+    if (n.d === 0) { n.x = -n.w / 2; n.y = maxH / 2; n.kids.forEach(k => place(k, n.w / 2)); return; }
+    const off = (maxH - ys[n.side]) / 2;
+    n.y += off;
+    const inner = n.d === 3 ? px + 44 : Math.max(X[n.d], px + 40);
+    n.x = n.side > 0 ? inner : -inner - n.w;
+    n.kids.forEach(k => place(k, inner + n.w));
+  })(root, 0);
+  return root;
+}
+
+function drawTree() {
+  const root = buildTree(), links = [], nodes = [];
+  (function walk(n) { nodes.push(n); n.kids.forEach(k => { links.push([n, k]); walk(k); }); })(root);
+  vp.innerHTML = "";
+  const gl = el("g"), gd = el("g"), gn = el("g");
+  for (const [a, b] of links) {
+    const r = b.side > 0, x1 = a.d === 0 ? 0 : (r ? a.x + a.w : a.x), x2 = r ? b.x : b.x + b.w, mx = (x1 + x2) / 2;
+    gl.appendChild(el("path", { class: "lk", "data-k": b.key, d: `M${x1},${a.y}C${mx},${a.y} ${mx},${b.y} ${x2},${b.y}`, stroke: (b.g || {}).color || "#888" }));
+  }
+  const pos = {};
+  for (const n of nodes) {
+    pos[n.key] = n;
+    const g = el("g", { class: "nd d" + n.d, "data-k": n.key, transform: `translate(${n.x},${n.y - n.h / 2})` });
+    const r = el("rect", { width: n.w, height: n.h, rx: n.d === 3 ? 6 : n.h / 2 });
+    if (n.d === 1) r.style.fill = n.g.color;
+    if (n.d === 2) r.style.stroke = n.g.color, r.style.strokeWidth = 2;
+    g.appendChild(r);
+    g.appendChild(el("text", { x: n.d === 0 ? 18 : 12, y: n.h / 2 }, n.label));
+    if (n.d === 2) g.appendChild(el("text", { class: "cnt", x: n.w - 26, y: n.h / 2 }, (open.has(n.o.id) ? "−" : "+") + n.cnt));
+    gn.appendChild(g);
+  }
+  vp.append(gl, gd, gn);
+  paintSel(pos, gd);
+  return nodes;
+}
+
+function paintSel(pos, gd) {
+  $("#map").classList.remove("dim");
+  if (!sel) return;
+  const mark = (k, c) => { const e = vp.querySelector(`.nd[data-k="${CSS.escape(k)}"]`); e && e.classList.add(c); return e; };
+  if (sel.m) mark("m:" + sel.o.id + "/" + sel.m.id, "sel");
+  if (sel.o) {
+    const me = mark("o:" + sel.o.id, sel.m ? "keep" : "sel");
+    if (!me) return;
+    $("#map").classList.add("dim");
+    vp.querySelectorAll(".nd.d0, .nd.d1").forEach(e => e.classList.add("keep"));
+    vp.querySelectorAll(`.nd[data-k^="m:${sel.o.id}/"]`).forEach(e => e.classList.add("keep"));
+    vp.querySelectorAll(`.lk[data-k^="m:${sel.o.id}/"], .lk[data-k="o:${sel.o.id}"], .lk[data-k="g:${sel.o.g}"]`).forEach(e => e.classList.add("keep"));
+    const a = pos["o:" + sel.o.id];
+    const arc = (id, cls) => {
+      const b = pos["o:" + id]; if (!b) return;
+      mark("o:" + id, cls === "n" ? "need" : "used");
+      if (!gd) return;
+      const ax = a.side > 0 ? a.x - 2 : a.x + a.w + 2, bx = b.side > 0 ? b.x - 2 : b.x + b.w + 2;
+      const bulge = 34 + Math.abs(a.y - b.y) * .1, c1 = ax - a.side * bulge, c2 = bx - b.side * bulge;
+      gd.appendChild(el("path", { class: "dep " + cls, d: `M${ax},${a.y}C${c1},${a.y} ${c2},${b.y} ${bx},${b.y}` }));
+    };
+    sel.o.needs.forEach(id => arc(id, "n"));
+    LAB.usedBy(sel.o.id).forEach(o => arc(o.id, "u"));
+  } else if (sel.g) mark("g:" + sel.g.id, "sel");
+}
+
+/* ---------- 흐름: needs 로 층을 나눈 그림 ---------- */
+function drawFlow() {
+  const objs = LAB.objs, depth = {}, reach = {};
+  const dep = o => depth[o.id] != null ? depth[o.id] : (depth[o.id] = o.needs.filter(n => LAB.byId[n]).reduce((d, n) => Math.max(d, dep(LAB.byId[n]) + 1), 0));
+  const rch = o => reach[o.id] || (reach[o.id] = o.needs.filter(n => LAB.byId[n]).reduce((s, n) => { s.add(n); rch(LAB.byId[n]).forEach(x => s.add(x)); return s; }, new Set()));
+  objs.forEach(dep); objs.forEach(rch);
+  const layers = [];
+  objs.forEach(o => (layers[depth[o.id]] = layers[depth[o.id]] || []).push(o));
+  const gi = id => LAB.groups.findIndex(g => g.id === id), pos = {};
+  const rowH = 74, gap = 18;
+  vp.innerHTML = "";
+  const ge = el("g"), gn = el("g");
+  layers.forEach((L, i) => {
+    L.sort((a, b) => gi(a.g) - gi(b.g));
+    if (i) L.sort((a, b) => avg(a) - avg(b));      // 필요한 것들의 평균 위치 순으로 놓아 선이 덜 엉키게
+    function avg(o) { const xs = o.needs.map(n => pos[n]).filter(Boolean).map(p => p.x + p.w / 2); return xs.length ? xs.reduce((s, v) => s + v, 0) / xs.length : 1e6 + gi(o.g); }
+    const ws = L.map(o => tw(o.name, 14) + 26), W = ws.reduce((s, v) => s + v + gap, -gap);
+    let x = -W / 2;
+    L.forEach((o, j) => { pos[o.id] = { x, y: i * rowH, w: ws[j], o }; x += ws[j] + gap; });
+    gn.appendChild(el("text", { class: "lay", x: -W / 2 - 16, y: i * rowH, "text-anchor": "end", "dominant-baseline": "central" }, i === 0 ? "바닥" : i));
+  });
+  for (const o of objs) for (const n of o.needs) {
+    if (!pos[n]) continue;
+    if (o.needs.some(k => k !== n && reach[k] && reach[k].has(n))) continue;   // 건너뛴 선은 생략
+    const a = pos[n], b = pos[o.id], x1 = a.x + a.w / 2, x2 = b.x + b.w / 2, y1 = a.y + 15, y2 = b.y - 15, my = (y1 + y2) / 2;
+    ge.appendChild(el("path", { class: "fe", "data-a": n, "data-b": o.id, d: `M${x1},${y1}C${x1},${my} ${x2},${my} ${x2},${y2}` }));
+  }
+  for (const id in pos) {
+    const p = pos[id], g = LAB.group(p.o.g);
+    const e = el("g", { class: "nd d2", "data-k": "o:" + id, transform: `translate(${p.x},${p.y - 15})` });
+    const r = el("rect", { width: p.w, height: 30, rx: 15 }); r.style.stroke = g.color; r.style.strokeWidth = 2.5;
+    e.appendChild(r); e.appendChild(el("text", { x: 13, y: 15 }, p.o.name)); gn.appendChild(e);
+  }
+  vp.append(ge, gn);
+  $("#map").classList.remove("dim");
+  if (sel && sel.o) {
+    $("#map").classList.add("dim");
+    const all = (start, next) => { const s = new Set(), q = [start]; while (q.length) { const x = q.pop(); for (const y of next(x)) if (!s.has(y)) { s.add(y); q.push(y); } } return s; };
+    const up = all(sel.o.id, x => LAB.byId[x].needs.filter(n => LAB.byId[n]));
+    const down = all(sel.o.id, x => LAB.usedBy(x).map(o => o.id));
+    const q = k => vp.querySelector(`.nd[data-k="o:${k}"]`);
+    q(sel.o.id).classList.add("sel");
+    up.forEach(k => q(k).classList.add("need")); down.forEach(k => q(k).classList.add("used"));
+    vp.querySelectorAll(".fe").forEach(e => {
+      const a = e.dataset.a, b = e.dataset.b;
+      if ((up.has(a) || a === sel.o.id) && (up.has(b) || b === sel.o.id) && b !== a && (up.has(a))) e.classList.add("n");
+      if ((down.has(b)) && (down.has(a) || a === sel.o.id)) e.classList.add("u");
+    });
+  }
+}
+
+/* ---------- 오른쪽 설명 ---------- */
+function chip(o) { return "<a class='chip' style='--gc:" + LAB.group(o.g).color + "' data-o='" + o.id + "'><i></i>" + o.name + "</a>"; }
+function panel() {
+  const P = $("#panel");
+  if (!sel || (!sel.o && !sel.g)) {
+    P.innerHTML = "<div class='g' style='--gc:var(--pen)'>마인드맵</div><h2><span>딥러닝 전체 지도</span></h2>" +
+      "<p>객체 <b>" + LAB.objs.length + "</b>개 · 모듈 <b>" + LAB.modCount() + "</b>개.</p>" +
+      "<p>모델이 하는 일은 하나다. ==텐서==를 받아 ==층==을 통과시키고, ==손실==을 재고, ==기울기== 반대쪽으로 가중치를 고친다. 나머지는 전부 이 뼈대의 변형이다.</p>".replace(/==([^=]+)==/g, "<mark>$1</mark>") +
+      "<h5>그룹</h5><ol>" + LAB.groups.filter(g => LAB.inGroup(g.id).length).map(g => "<li data-g='" + g.id + "' style='--gc:" + g.color + "'><span><b>" + g.name + "</b> — " + g.one + "</span></li>").join("") + "</ol>";
+    return;
+  }
+  if (sel.m) {
+    const m = sel.m, o = sel.o, g = LAB.group(o.g);
+    P.innerHTML = "<div style='--gc:" + g.color + "'><span class='back' data-o='" + o.id + "'>← " + o.name + "</span>" +
+      "<h2 style='font-size:23px;margin-top:8px'>" + fmt(m.t) + "</h2><p>" + fmt(m.key) + "</p>" +
+      (m.ex ? "<div class='ex'>" + fmtEx(m.ex) + "</div>" : "") + (m.fig ? "<div class='fig'>" + m.fig + "</div>" : "") +
+      (m.trap ? "<p class='trap'><b>착각 주의</b>" + fmt(m.trap) + "</p>" : "") +
+      "<a class='go' href='lab.html#" + o.id + "--" + m.id + "'>코드와 함께 보기 →</a></div>";
+    return;
+  }
+  if (sel.o) {
+    const o = sel.o, g = LAB.group(o.g), needs = o.needs.map(id => LAB.byId[id]).filter(Boolean), used = LAB.usedBy(o.id);
+    P.innerHTML = "<div style='--gc:" + g.color + "'><div class='g'>" + g.name + "</div><h2><span>" + o.name + "</span></h2><div class='en'>" + esc(o.en) + "</div>" +
+      "<p>" + fmt(o.one) + "</p>" +
+      (needs.length ? "<h5>먼저 알아야 하는 것</h5><div class='chips'>" + needs.map(chip).join("") + "</div>" : "") +
+      (used.length ? "<h5>이걸 알면 열리는 것</h5><div class='chips'>" + used.map(chip).join("") + "</div>" : "") +
+      "<h5>이 객체를 이루는 개념 " + o.mods.length + "개</h5><ol>" + o.mods.map(m => "<li data-m='" + m.id + "'><span>" + fmt(m.t) + "</span></li>").join("") + "</ol>" +
+      "<a class='go' href='lab.html#" + o.id + "'>실습설명서에서 열기 →</a></div>";
+    return;
+  }
+  const g = sel.g;
+  P.innerHTML = "<div style='--gc:" + g.color + "'><div class='g'>그룹</div><h2><span>" + g.name + "</span></h2><p>" + g.one + "</p><h5>객체</h5><ol>" +
+    LAB.inGroup(g.id).map(o => "<li data-o='" + o.id + "'><span><b>" + o.name + "</b> — " + fmt(o.one) + "</span></li>").join("") + "</ol></div>";
+}
+$("#panel").addEventListener("click", e => {
+  const t = e.target.closest("[data-o],[data-m],[data-g]"); if (!t) return;
+  if (t.dataset.g) { sel = { g: LAB.group(t.dataset.g) }; shut.delete(t.dataset.g); }
+  else if (t.dataset.o) { sel = { o: LAB.byId[t.dataset.o] }; shut.delete(sel.o.g); }
+  else if (t.dataset.m) { open.add(sel.o.id); sel = { o: sel.o, m: sel.o.mods.find(m => m.id === t.dataset.m) }; }
+  draw(); panel(); reveal();
+});
+
+/* ---------- 그리기 · 이동 · 확대 ---------- */
+function apply() { vp.setAttribute("transform", `translate(${T.x},${T.y}) scale(${T.k})`); }
+function draw() { view === "tree" ? drawTree() : drawFlow(); apply(); }
+function fit() {
+  const b = vp.getBBox(), W = canvas.clientWidth, H = canvas.clientHeight;
+  if (!b.width) return;
+  T.k = Math.min((W - 60) / b.width, (H - 110) / b.height, 1.25);
+  T.x = (W - b.width * T.k) / 2 - b.x * T.k; T.y = 62 + (H - 80 - b.height * T.k) / 2 - b.y * T.k;
+  apply();
+}
+function reveal() {  // 고른 노드가 화면 밖이면 가운데로
+  const e = vp.querySelector(".nd.sel"); if (!e) return;
+  const r = e.getBoundingClientRect(), c = canvas.getBoundingClientRect();
+  if (r.top < c.top + 60 || r.bottom > c.bottom - 30 || r.left < c.left || r.right > c.right) {
+    T.x += (c.left + c.width / 2) - (r.left + r.width / 2); T.y += (c.top + c.height / 2) - (r.top + r.height / 2); apply();
+  }
+}
+let drag = null, moved = false;
+canvas.addEventListener("pointerdown", e => { if (e.target.closest(".bar")) return; drag = { x: e.clientX - T.x, y: e.clientY - T.y }; moved = false; });
+addEventListener("pointermove", e => { if (!drag) return; const nx = e.clientX - drag.x, ny = e.clientY - drag.y; if (Math.abs(nx - T.x) + Math.abs(ny - T.y) > 3) { moved = true; canvas.classList.add("drag"); } T.x = nx; T.y = ny; apply(); });
+addEventListener("pointerup", () => { drag = null; canvas.classList.remove("drag"); });
+canvas.addEventListener("wheel", e => {
+  e.preventDefault();
+  const r = canvas.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+  const k = Math.min(3, Math.max(.25, T.k * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
+  T.x = px - (px - T.x) * k / T.k; T.y = py - (py - T.y) * k / T.k; T.k = k; apply();
+}, { passive: false });
+$("#map").addEventListener("click", e => {
+  if (moved) return;
+  const n = e.target.closest(".nd");
+  if (!n) { sel = null; draw(); panel(); return; }
+  const k = n.dataset.k, before = n.getBoundingClientRect();
+  if (k === "root") sel = null;
+  else if (k[0] === "g") { const id = k.slice(2); shut.has(id) ? shut.delete(id) : (sel && sel.g && sel.g.id === id && !sel.o ? shut.add(id) : 0); sel = { g: LAB.group(id) }; }
+  else if (k[0] === "o") { const o = LAB.byId[k.slice(2)]; if (view === "tree") { open.has(o.id) && sel && sel.o === o && !sel.m ? open.delete(o.id) : open.add(o.id); } sel = { o }; }
+  else { const [oid, mid] = k.slice(2).split("/"); const o = LAB.byId[oid]; sel = { o, m: o.mods.find(m => m.id === mid) }; }
+  draw(); panel();
+  const after = vp.querySelector(`.nd[data-k="${CSS.escape(k)}"]`);   // 누른 노드가 제자리에 있게
+  if (after) { const a = after.getBoundingClientRect(); T.x += before.left - a.left; T.y += before.top - a.top; apply(); }
+});
+document.querySelector(".bar").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.v) { view = b.dataset.v; document.querySelectorAll(".bar [data-v]").forEach(x => x.classList.toggle("on", x === b)); document.querySelectorAll(".bar .tv").forEach(x => x.style.display = view === "tree" ? "" : "none"); if (sel && sel.m) sel = { o: sel.o }; draw(); fit(); panel(); }
+  else if (b.dataset.a === "open") { LAB.objs.forEach(o => open.add(o.id)); shut.clear(); draw(); fit(); }
+  else if (b.dataset.a === "close") { open.clear(); shut.clear(); draw(); fit(); }
+  else fit();
+});
+const h = decodeURIComponent(location.hash.slice(1));
+if (LAB.byId[h]) { sel = { o: LAB.byId[h] }; open.add(h); }
+draw(); fit(); panel();
+addEventListener("resize", fit);
+</script>
+</body>
+</html>

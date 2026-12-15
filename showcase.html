@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>노트 · 딥러닝 객체 사전</title>
+<link rel="stylesheet" href="assets/style.css">
+<style>
+body { background: #efe9dc; }
+.hero { position: relative; overflow: hidden; background: var(--ink); color: var(--paper); padding: 74px 6vw 84px; }
+.hero .t { position: relative; z-index: 2; max-width: 640px; }
+.hero small { font: 700 13px var(--mono); letter-spacing: .12em; color: var(--orange); }
+.hero h1 { margin: 12px 0 18px; font-size: clamp(40px, 6vw, 76px); line-height: 1.28; letter-spacing: -.045em; }
+.hero h1 em { font-style: normal; color: var(--ink); background: linear-gradient(transparent 14%, var(--orange) 14%, var(--orange) 96%, transparent 96%); padding: 0 .12em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.hero p { font-size: 19px; color: #d5d9e4; max-width: 520px; margin: 0 0 30px; }
+.stats { display: flex; gap: 34px; flex-wrap: wrap; }
+.stats div { font-size: 13.5px; color: #aeb5c6; }
+.stats b { display: block; font: 800 40px/1 var(--sans); color: var(--paper); letter-spacing: -.03em; margin-bottom: 4px; }
+.stats b u { text-decoration: none; color: var(--mint); }
+.pile { position: absolute; right: -40px; top: 0; bottom: 0; width: 56%; z-index: 1; }
+.pile img { position: absolute; width: 46%; border: 6px solid #fff; box-shadow: 0 14px 34px rgba(0,0,0,.45); border-radius: 3px; object-fit: cover; aspect-ratio: 16 / 10; }
+.pile img:nth-child(1) { left: 4%; top: 9%; transform: rotate(-5deg); }
+.pile img:nth-child(2) { left: 44%; top: 4%; transform: rotate(4deg); }
+.pile img:nth-child(3) { left: 16%; top: 44%; transform: rotate(3deg); width: 44%; }
+.pile img:nth-child(4) { left: 54%; top: 46%; transform: rotate(-4deg); width: 42%; }
+.pile::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--ink) 0%, rgba(28,35,51,.35) 38%, transparent 70%); }
+
+.grammar { display: flex; gap: 10px 30px; flex-wrap: wrap; align-items: center; padding: 18px 6vw; background: var(--card); border-bottom: 1.5px solid var(--ink); font-size: 15px; }
+.grammar b { font-size: 13px; letter-spacing: .05em; color: var(--ink2); }
+.grammar .o { background: var(--orange); padding: 0 6px; font-weight: 800; }
+.grammar .y { border: 4px solid var(--yellow); padding: 0 8px; border-radius: 4px; }
+.grammar .m { background: linear-gradient(transparent 62%, var(--mint) 62%); }
+.gnav { position: sticky; top: 54px; z-index: 10; display: flex; gap: 8px; overflow-x: auto; padding: 10px 6vw; background: rgba(239,233,220,.95); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+
+section.grp { padding: 56px 6vw 10px; max-width: 1380px; margin: 0 auto; }
+.grp > h2 { margin: 0 0 4px; font-size: 40px; letter-spacing: -.04em; display: inline-block; background: linear-gradient(transparent 52%, color-mix(in srgb, var(--gc) 45%, #fff) 52%); padding: 0 8px 0 2px; }
+.grp > .gone { margin: 6px 0 34px; color: var(--ink2); font-size: 17px; }
+
+.sp { scroll-margin-top: 130px; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 38px; align-items: start; margin-bottom: 64px; }
+.sp.r .ph { order: 2; }
+.ph { position: relative; }
+.ph .big { position: relative; display: block; background: #fff; padding: 10px 10px 34px; box-shadow: 0 10px 28px rgba(60,45,10,.22); transform: rotate(-.8deg); cursor: zoom-in; border-radius: 2px; }
+.sp.r .ph .big { transform: rotate(.9deg); }
+.ph .big::before { content: ""; position: absolute; left: 50%; top: -13px; width: 108px; height: 26px; margin-left: -54px; background: rgba(241,244,140,.82); transform: rotate(-2deg); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.ph .big img { width: 100%; display: block; max-height: 520px; object-fit: contain; background: #faf8f2; }
+.ph .big span { position: absolute; left: 14px; bottom: 7px; font-size: 13px; color: var(--ink2); font-weight: 600; }
+.ph .more { display: flex; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
+.ph .more a { width: 132px; background: #fff; padding: 5px 5px 20px; box-shadow: 0 4px 12px rgba(60,45,10,.2); cursor: zoom-in; position: relative; }
+.ph .more img { width: 100%; height: 78px; object-fit: cover; display: block; }
+.ph .more span { position: absolute; left: 6px; right: 6px; bottom: 2px; font-size: 10.5px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.sum { background: var(--card) linear-gradient(var(--rule) 1px, transparent 1px) 0 68px / 100% 34px; border: 1.5px solid var(--ink); border-radius: 4px 14px 14px 4px; border-left: 10px solid var(--gc); padding: 22px 26px 22px 24px; box-shadow: 5px 5px 0 rgba(28,35,51,.12); }
+.sum h3 { margin: 0; font-size: 31px; letter-spacing: -.035em; line-height: 34px; }
+.sum h3 span { background: linear-gradient(transparent 50%, var(--orange) 50%); padding: 0 4px; }
+.sum .en { font: 500 13px/34px var(--mono); color: var(--mute); margin-left: 10px; }
+.sum .one { margin: 0; font-size: 16.5px; line-height: 34px; font-weight: 600; }
+.sum ul { list-style: none; margin: 0; padding: 0; }
+.sum li { line-height: 34px; font-size: 15.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sum li a { text-decoration: none; }
+.sum li a::before { content: "·"; margin-right: 9px; font-weight: 900; color: var(--gc); }
+.sum li a b { font-weight: 500; background: linear-gradient(transparent 64%, var(--mint) 64%); }
+.sum li a:hover b { background: var(--yellow); }
+.sum .btns { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.sum .btns a { text-decoration: none; font-size: 13.5px; font-weight: 700; border: 1.5px solid var(--ink); border-radius: 999px; padding: 5px 14px; background: #fff; line-height: 1.5; }
+.sum .btns a.p { background: var(--ink); color: var(--paper); }
+.rest { margin: -20px 0 30px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 13.5px; color: var(--ink2); }
+
+.lb { position: fixed; inset: 0; z-index: 50; background: rgba(20,24,34,.93); display: none; align-items: center; justify-content: center; flex-direction: column; gap: 12px; }
+.lb.on { display: flex; }
+.lb img { max-width: 94vw; max-height: 84vh; background: #fff; border: 8px solid #fff; border-radius: 3px; }
+.lb .cap { color: #fff; font-size: 16px; font-weight: 600; }
+.lb .cap a { color: var(--orange); margin-left: 14px; font-size: 14px; }
+.lb button { position: absolute; top: 50%; background: none; border: 0; color: #fff; font-size: 50px; padding: 20px; opacity: .7; }
+.lb button:hover { opacity: 1; }
+.lb .pv { left: 6px; } .lb .nx { right: 6px; } .lb .x { top: 34px; right: 10px; font-size: 34px; }
+footer { padding: 50px 6vw 70px; text-align: center; color: var(--ink2); font-size: 14px; }
+@media (max-width: 860px) { .sp { grid-template-columns: 1fr; gap: 24px; } .sp.r .ph { order: 0; } .pile { opacity: .35; width: 100%; right: 0; } .grp > h2 { font-size: 30px; } }
+</style>
+</head>
+<body>
+<div id="top"></div>
+<div class="hero">
+  <div class="pile" id="pile"></div>
+  <div class="t">
+    <small>HANDWRITTEN · DEEP LEARNING</small>
+    <h1>딥러닝을<br><em>손으로</em> 다시 썼다</h1>
+    <p>책 한 권을 그림으로 줄이고, 공책에 옮겨 그리고, 객체 단위로 다시 엮었다. 사진은 전부 내 공책이다.</p>
+    <div class="stats" id="stats"></div>
+  </div>
+</div>
+<div class="grammar"><b>필기 문법</b>
+  <span><span class="o">주황</span> 제목</span>
+  <span><span class="y">노랑 상자</span> 핵심 그림</span>
+  <span><span class="m">민트 밑줄</span> 용어</span>
+  <span><span class="pen">빨간 펜</span> 책과 대조해 덧붙인 것</span>
+</div>
+<div class="gnav" id="gnav"></div>
+<div id="body"></div>
+<footer>교재 · 『케라스 창시자에게 배우는 딥러닝 개정 3판』 &nbsp;|&nbsp; <a href="mindmap.html">마인드맵</a> · <a href="lab.html">실습설명서</a></footer>
+<div class="lb" id="lb"><button class="x" data-a="x">×</button><button class="pv" data-a="-1">‹</button><img alt=""><div class="cap"></div><button class="nx" data-a="1">›</button></div>
+
+<script src="assets/core.js"></script>
+<script src="assets/load.js"></script>
+<script>
+document.getElementById("top").innerHTML = topbar("showcase.html");
+const $ = s => document.querySelector(s);
+const shots = [];   // 라이트박스 순서
+$("#stats").innerHTML = [[LAB.noteCount(), "손필기"], [LAB.objs.length, "객체"], [LAB.modCount(), "개념 모듈"]].map(([n, t]) => "<div><b><u>" + n + "</u></b>" + t + "</div>").join("");
+$("#pile").innerHTML = ["tensor.jpg", "conv-op.jpg", "attention.jpg", "nn-training.jpg"].map(f => "<img src='" + NOTE_DIR + f + "' alt=''>").join("");
+
+let html = "", nav = "", flip = 0;
+for (const g of LAB.groups) {
+  const os = LAB.inGroup(g.id);
+  if (!os.length) continue;
+  nav += "<a class='chip' style='--gc:" + g.color + "' href='#g-" + g.id + "'><i></i>" + g.name + "</a>";
+  html += "<section class='grp' id='g-" + g.id + "' style='--gc:" + g.color + "'><h2>" + g.name + "</h2><p class='gone'>" + g.one + "</p>";
+  const rest = [];
+  for (const o of os) {
+    const notes = LAB.notesOf(o.id);
+    if (!notes.length) { rest.push(o); continue; }
+    const idx = notes.map(n => shots.push({ img: n.img, cap: n.cap, o }) - 1);
+    html += "<div class='sp" + (flip++ % 2 ? " r" : "") + "' id='" + o.id + "'><div class='ph'>" +
+      "<a class='big' data-i='" + idx[0] + "'><img loading='lazy' src='" + notes[0].img + "' alt='" + esc(notes[0].cap) + " 손필기'><span>" + esc(notes[0].cap) + "</span></a>" +
+      (notes.length > 1 ? "<div class='more'>" + notes.slice(1).map((n, j) => "<a data-i='" + idx[j + 1] + "'><img loading='lazy' src='" + n.img + "' alt=''><span>" + esc(n.cap) + "</span></a>").join("") + "</div>" : "") +
+      "</div><div class='sum'><h3><span>" + o.name + "</span><i class='en' style='font-style:normal'>" + esc(o.en) + "</i></h3>" +
+      "<p class='one'>" + fmt(o.one) + "</p><ul>" +
+      o.mods.map(m => "<li><a href='lab.html#" + o.id + "--" + m.id + "'><b>" + fmt(m.t) + "</b></a></li>").join("") +
+      "</ul><div class='btns'><a class='p' href='lab.html#" + o.id + "'>코드로 보기 →</a><a href='mindmap.html#" + o.id + "'>지도에서 보기</a></div></div></div>";
+  }
+  if (rest.length) html += "<div class='rest'>필기 없이 정리만 한 객체" + rest.map(o => "<a class='chip' href='lab.html#" + o.id + "'><i></i>" + o.name + "</a>").join("") + "</div>";
+  html += "</section>";
+}
+$("#gnav").innerHTML = nav;
+$("#body").innerHTML = html;
+
+/* 사진 크게 보기 */
+let at = 0;
+function lb(i) {
+  at = (i + shots.length) % shots.length;
+  const s = shots[at];
+  $("#lb img").src = s.img;
+  $("#lb .cap").innerHTML = esc(s.cap) + " <a href='lab.html#" + s.o.id + "'>" + s.o.name + " 코드로 보기 →</a>";
+  $("#lb").classList.add("on");
+}
+document.addEventListener("click", e => {
+  const a = e.target.closest("[data-i]");
+  if (a) return lb(+a.dataset.i);
+  const b = e.target.closest("#lb [data-a]");
+  if (b) return b.dataset.a === "x" ? $("#lb").classList.remove("on") : lb(at + +b.dataset.a);
+  if (e.target.id === "lb") $("#lb").classList.remove("on");
+});
+addEventListener("keydown", e => {
+  if (!$("#lb").classList.contains("on")) return;
+  if (e.key === "Escape") $("#lb").classList.remove("on");
+  if (e.key === "ArrowRight") lb(at + 1);
+  if (e.key === "ArrowLeft") lb(at - 1);
+});
+if (location.hash) { const t = document.getElementById(location.hash.slice(1)); t && t.scrollIntoView(); }
+</script>
+</body>
+</html>

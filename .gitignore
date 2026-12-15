@@ -1,0 +1,12 @@
+# 이전 판 실습 설명서와 그 빌드 도구 (이 레포에는 올리지 않는다)
+/실습설명서.html
+/실습설명서_예시.html
+/build.py
+/src/
+/notebooks/
+/readme.txt
+/.run/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

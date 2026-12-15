@@ -1,0 +1,919 @@
+/* 그룹: 학습 엔진 — Dense 층 · 활성화 함수 · 손실 함수 · 그레이디언트 · 옵티마이저 · 훈련 루프 */
+
+LAB.add({
+  id: "dense", g: "learn", name: "Dense 층", en: "Dense (fully connected) layer",
+  one: "입력에 가중치를 곱하고, 편향을 더하고, 활성화를 통과시킨다.",
+  needs: ["tensor", "tensor-ops"],
+  mods: [
+    {
+      id: "formula", t: "Dense = relu(x @ W + b) 한 줄",
+      key: "==곱하고(@) → 더하고(+) → 음수를 끈다(relu).== 층이 하는 일은 이 세 연산이 전부다.",
+      fig: ROW(M([1, 2], { cap: "x" }), "@", M([[1, -1], [2, 0]], { cap: "W", cls: "b" }), "+", M([1, -1], { cap: "b", cls: "c" }), "=", M([6, -2], { cap: "relu 전" }), "→", M([6, 0], { cap: "relu 후", cls: "d" })),
+      ex: `
+x @ W   = [1×1 + 2×2,  1×(-1) + 2×0]  →  [5, -1]
+  + b   = [5 + 1,  -1 + (-1)]         →  [6, -2]
+  relu  = [max(6, 0), max(-2, 0)]     →  [6, 0]`,
+      code: [
+        [String.raw`x = np.array([[1., 2.]])`, "샘플 1개, 숫자 2개 → (1, 2)"],
+        [String.raw`W = np.array([[1., -1.], [2., 0.]])`, "가중치 (2, 2)"],
+        [String.raw`b = np.array([1., -1.])`, "편향 (2,)"],
+        [String.raw`z = x @ W + b`, "→ `[[6. -2.]]`  (1, 2) @ (2, 2) → (1, 2)"],
+        [String.raw`np.maximum(z, 0.)`, "relu → `[[6. 0.]]`"],
+      ],
+      trap: "책과 소스코드의 `dot(input, W)`, `matmul(inputs, W)`, `x @ W` 는 전부 같은 행렬 곱이다.",
+    },
+    {
+      id: "w-shape", t: "W 의 shape = (입력 수, 유닛 수)",
+      key: "`W` 는 (입력 수, 유닛 수), `b` 는 (유닛 수,) 다. ==W 의 열 하나가 유닛 하나==다.",
+      ex: `
+입력 3개 → 유닛 2개
+
+W = [[1, 0],
+     [0, 1],          (3, 2)     # (입력 수, 유닛 수)
+     [2, 2]]
+b = [0, 0]            (2,)       # (유닛 수,)
+
+x = [1, 2, 3]
+유닛 0 = 1×1 + 2×0 + 3×2  →  7     # W 의 0번 열과 점곱
+유닛 1 = 1×0 + 2×1 + 3×2  →  8     # W 의 1번 열과 점곱`,
+      code: [
+        [String.raw`W = keras.Variable(
+    shape=(784, 512), initializer="uniform"
+)`, "값이 바뀔 수 있는 텐서. 작은 난수로 채운 (784, 512)"],
+        [String.raw`b = keras.Variable(shape=(512,), initializer="zeros")`, "0으로 채운 (512,). `(512,)` 는 원소 1개짜리 튜플"],
+        [String.raw`W.shape`, "→ `(784, 512)`  입력 784개 → 유닛 512개"],
+      ],
+      trap: "파이토치 `nn.Linear` 의 weight 는 거꾸로 (유닛 수, 입력 수) 로 저장된다.",
+    },
+    {
+      id: "params", t: "파라미터 수 = 입력 × 유닛 + 유닛",
+      key: "`W` 의 칸 수 + `b` 의 칸 수다. 모델 크기를 말할 때의 '파라미터 몇 개'가 이 숫자다.",
+      ex: `
+입력 3   → 유닛 2     3 × 2 + 2      →  8
+입력 784 → 유닛 512   784 × 512 + 512  →  401,920
+입력 512 → 유닛 10    512 × 10 + 10    →  5,130
+
+두 층 합계  →  407,050`,
+      code: [
+        [String.raw`model = keras.Sequential([
+    layers.Dense(512, activation="relu"),
+    layers.Dense(10, activation="softmax"),
+])`, "층 2개를 리스트에 담아 차례로 잇는다"],
+        [String.raw`model(train_images[:128])`, "데이터를 한 번 넣어야 W 의 크기가 정해진다"],
+        [String.raw`len(model.weights)`, "→ `4`  W, b, W, b"],
+        [String.raw`model.summary()`, "층마다 출력 shape 와 파라미터 수 표. 합계 407,050"],
+      ],
+      trap: "`+ 유닛` 을 빼먹기 쉽다. 편향도 유닛마다 하나씩 있다.",
+    },
+    {
+      id: "batch-flow", t: "배치가 지나가면 마지막 숫자만 바뀐다",
+      key: "맨 앞(배치 크기)은 그대로, ==마지막 축만 유닛 수==로 바뀐다.",
+      ex: `
+입력 배치                 (128, 784)
+Dense(512)  @ (784, 512)  →  (128, 512)
+Dense(10)   @ (512, 10)   →  (128, 10)      # 그림 128장 × 점수 10개
+
+앞 층의 유닛 수 = 다음 층의 입력 수`,
+      code: [
+        [String.raw`batch = train_images[:128]`, "(128, 784)"],
+        [String.raw`h = layers.Dense(512, activation="relu")(batch)`, "층을 만들고 바로 호출 → `(128, 512)`"],
+        [String.raw`out = layers.Dense(10, activation="softmax")(h)`, "→ `(128, 10)`"],
+        [String.raw`out[0]`, "0번 그림의 점수 10개 → shape `(10,)`"],
+      ],
+      trap: "`b` 는 (512,) 인데 (128, 512) 에 더해진다. 128줄로 복사되는 브로드캐스팅이다.",
+    },
+    {
+      id: "linear", t: "활성화가 없으면 100층을 쌓아도 직선 하나",
+      key: "곱하고 더하기를 두 번 해도 ==곱하고 더하기 한 번==과 같다. 사이에 relu 가 끼어야 꺾인다.",
+      ex: `
+층1: y = 2x + 1      층2: z = 3y + 2
+
+합치면  z = 3(2x + 1) + 2  →  6x + 5      # 층 하나와 같다
+
+          x = 1    x = -1
+활성화 없음  11      -1         # 6x + 5 그대로, 직선
+relu 넣음   11       2         # relu(-1) = 0 → 3×0 + 2. 꺾였다`,
+      code: [
+        [String.raw`model = keras.Sequential([
+    layers.Dense(16),
+    layers.Dense(16),
+    layers.Dense(1),
+])`, "활성화 없음 → `Dense(1)` 하나와 표현력이 같다"],
+        [String.raw`model = keras.Sequential([
+    layers.Dense(16, activation="relu"),
+    layers.Dense(16, activation="relu"),
+    layers.Dense(1),
+])`, "사이에 relu → 층을 쌓은 의미가 생긴다"],
+      ],
+      trap: "`activation` 을 안 쓰면 기본값은 '없음'이다. 중간층에서 빼먹으면 오류 없이 성능만 나빠진다.",
+    },
+    {
+      id: "args", t: "Dense(64, activation=\"relu\") 읽는 법",
+      key: "첫 숫자는 ==출력 개수(유닛 수)==다. 입력 개수는 적지 않는다. 첫 데이터를 보고 알아낸다.",
+      ex: `
+layers.Dense(64, activation="relu")
+             ↑          ↑
+        유닛 64개    끝에 relu
+
+입력 (32, 100) 이 오면  →  W (100, 64)  →  출력 (32, 64)
+입력 (32, 8)   이 오면  →  W (8, 64)    →  출력 (32, 64)`,
+      code: [
+        [String.raw`layers.Dense(64, activation="relu")`, "중간층. 유닛 64개, relu"],
+        [String.raw`layers.Dense(46, activation="softmax")`, "출력층. 클래스 46개의 확률"],
+        [String.raw`layers.Dense(1, activation="sigmoid")`, "출력층. 확률 하나"],
+        [String.raw`layers.Dense(1)`, "출력층. 활성화 없음 → 아무 실수 하나"],
+      ],
+      trap: "유닛 수가 너무 작으면 정보가 거기서 사라진다. 클래스 46개 앞의 `Dense(4)` 는 병목이다.",
+    },
+    {
+      id: "naive-init", t: "직접 만들기 ① __init__ = W 와 b 를 만든다",
+      key: "층은 ==상태(W, b)==를 가진 객체다. `__init__` 은 객체를 만들 때 한 번 실행된다.",
+      ex: `
+NaiveDense(input_size=784, output_size=512)
+
+self.W  →  (784, 512)  작은 난수
+self.b  →  (512,)      전부 0`,
+      code: [
+        [String.raw`class NaiveDense:`, "클래스 = 객체의 설계도"],
+        [String.raw`    def __init__(self, input_size, output_size, activation=None):`, "`self` 는 만들어지는 객체 자신. `=None` 은 안 주면 None"],
+        [String.raw`        self.activation = activation`, "객체 안에 보관. 나중에 `self.activation` 으로 꺼낸다"],
+        [String.raw`        self.W = keras.Variable(
+            shape=(input_size, output_size), initializer="uniform"
+        )`, "(입력 수, 유닛 수). 난수로 시작"],
+        [String.raw`        self.b = keras.Variable(shape=(output_size,), initializer="zeros")`, "(유닛 수,). 0으로 시작"],
+      ],
+      trap: "W 를 0으로 시작하면 모든 유닛이 똑같이 움직인다. 그래서 W 는 난수, b 만 0이다.",
+    },
+    {
+      id: "naive-call", t: "직접 만들기 ② __call__ = 계산, weights = 고칠 것 목록",
+      key: "`layer(x)` 라고 쓰면 `__call__` 이 실행된다. `weights` 는 옵티마이저에게 넘길 목록이다.",
+      ex: `
+layer = NaiveDense(784, 512, activation=ops.relu)
+
+layer(x)        x (128, 784)  →  (128, 512)
+layer.weights   →  [W, b]                       # 2개`,
+      code: [
+        [String.raw`    def __call__(self, inputs):`, "객체를 함수처럼 부르면 실행된다"],
+        [String.raw`        x = ops.matmul(inputs, self.W)`, "행렬 곱. (128, 784) → (128, 512)"],
+        [String.raw`        x = x + self.b`, "편향을 더한다. shape 그대로"],
+        [String.raw`        if self.activation is not None:`, "활성화 함수를 받았을 때만"],
+        [String.raw`            x = self.activation(x)`, "받아 둔 함수를 호출. 예: `ops.relu(x)`"],
+        [String.raw`        return x`, ""],
+        [String.raw`    @property`, "아래 함수를 괄호 없이 `layer.weights` 로 쓰게 한다"],
+        [String.raw`    def weights(self):`, ""],
+        [String.raw`        return [self.W, self.b]`, "훈련으로 고칠 텐서 목록"],
+      ],
+      trap: "케라스 층은 `call` 에, 파이토치 모듈은 `forward` 에 같은 계산을 적는다.",
+    },
+  ],
+});
+
+LAB.add({
+  id: "activation", g: "learn", name: "활성화 함수", en: "Activation function",
+  one: "층의 계산 끝에 칸마다 통과시키는 함수. 층을 꺾고, 출력의 범위를 정한다.",
+  needs: ["dense"],
+  mods: [
+    {
+      id: "relu", t: "relu = 음수는 0, 양수는 그대로",
+      key: "==중간층의 기본값==이다. 칸마다 `max(x, 0)`.",
+      ex: `
+relu([6, -2])           →  [6, 0]
+relu([-3, 0, 0.5, 4])   →  [0, 0, 0.5, 4]`,
+      code: [
+        [String.raw`layers.Dense(16, activation="relu")`, "이름(문자열)으로 지정. 가장 흔한 모양"],
+        [String.raw`NaiveDense(784, 512, activation=ops.relu)`, "함수 자체를 넘긴다. 괄호가 없으니 아직 호출 전"],
+        [String.raw`ops.relu(x)`, "함수로 직접 호출. `x` 와 shape 가 같다"],
+      ],
+      trap: "활성화는 shape 를 바꾸지 않는다. 값만 바꾼다.",
+    },
+    {
+      id: "sigmoid", t: "sigmoid = 아무 숫자 → 0~1",
+      key: "`1 / (1 + e^-x)`. 클수록 1에, 작을수록 0에 붙는다. ==확률 하나==로 읽는다.",
+      ex: `
+sigmoid(-5)  →  0.007
+sigmoid(-2)  →  0.12
+sigmoid( 0)  →  0.5         # 0 이 딱 반반
+sigmoid( 2)  →  0.88
+sigmoid( 5)  →  0.993
+
+sigmoid(2) + sigmoid(-2) = 0.88 + 0.12  →  1`,
+      code: [
+        [String.raw`x = np.array([-2., 0., 2.])`, ""],
+        [String.raw`1 / (1 + np.exp(-x))`, "`np.exp(-x)` 는 칸마다 e 의 -x 제곱 → `[0.12 0.5 0.88]`"],
+        [String.raw`layers.Dense(1, activation="sigmoid")`, "이진 분류의 출력층. 출력 (배치, 1), 값은 0~1"],
+      ],
+      trap: "칸마다 따로 계산한다. 여러 칸에 쓰면 합이 1이 되지 않는다.",
+    },
+    {
+      id: "tanh", t: "tanh = 아무 숫자 → -1~1",
+      key: "sigmoid 와 같은 S 모양인데 ==범위가 -1~1==이고 0 이 0 으로 간다.",
+      ex: `
+tanh(-2)  →  -0.96
+tanh(-1)  →  -0.76
+tanh( 0)  →   0
+tanh( 1)  →   0.76
+tanh( 2)  →   0.96`,
+      code: [
+        [String.raw`x = np.array([-1., 0., 1.])`, ""],
+        [String.raw`np.tanh(x)`, "→ `[-0.76 0. 0.76]`"],
+        [String.raw`layers.Dense(16, activation="tanh")`, "relu 자리에 쓸 수 있다. RNN 계열 층에서 자주 만난다"],
+      ],
+    },
+    {
+      id: "softmax", t: "softmax = 점수 여러 개 → 합이 1인 확률",
+      key: "큰 점수가 큰 확률을 갖고, ==전부 더하면 1==이다. 여러 클래스 중 하나를 고를 때 쓴다.",
+      ex: `
+softmax([2, 1, 0])  →  [0.67, 0.24, 0.09]     # 합 = 1
+softmax([1, 1, 1])  →  [0.33, 0.33, 0.33]     # 같은 점수면 똑같이
+softmax([0, 0])     →  [0.5, 0.5]`,
+      code: [
+        [String.raw`layers.Dense(10, activation="softmax")`, "출력 (배치, 10). 줄마다 합이 1"],
+        [String.raw`probs = model(batch)`, "(128, 784) → (128, 10)"],
+        [String.raw`probs[0].sum()`, "→ `1.0`  0번 그림의 확률 10개의 합"],
+        [String.raw`probs[0].argmax()`, "가장 큰 확률의 위치 = 모델이 고른 숫자"],
+      ],
+      trap: "합이 1이 되는 방향은 마지막 축(클래스)이다. 배치 방향이 아니다.",
+    },
+    {
+      id: "softmax-steps", t: "softmax 손계산 = e 제곱하고, 합으로 나눈다",
+      key: "① 칸마다 `e^x` ② 전체 합으로 나눈다. `e^x` 는 항상 양수라 음수 점수도 확률이 된다.",
+      ex: `
+점수     [2,     1,     0   ]
+e^x    → [7.39,  2.72,  1   ]     # 합 = 11.11
+÷ 합   → [0.67,  0.24,  0.09]
+
+softmax([3, 2, 1])  →  [0.67, 0.24, 0.09]     # 전부 +1 해도 결과가 같다`,
+      code: [
+        [String.raw`z = np.array([2., 1., 0.])`, ""],
+        [String.raw`e = np.exp(z)`, "→ `[7.39 2.72 1.]`"],
+        [String.raw`e / e.sum()`, "→ `[0.67 0.24 0.09]`"],
+        [String.raw`ops.softmax(z)`, "케라스가 제공하는 같은 연산"],
+      ],
+      trap: "점수의 크기가 아니라 ==점수 사이의 차이==가 확률을 정한다.",
+    },
+    {
+      id: "output-layer", t: "출력층 활성화는 문제가 정한다",
+      key: "중간층은 relu. ==마지막 층만== 문제 종류에 맞춰 고른다.",
+      ex: `
+이진 분류      Dense(1, activation="sigmoid")   →  0.88           # 확률 하나
+다중 분류      Dense(46, activation="softmax")  →  46개, 합 1     # 하나만 고름
+다중 레이블    Dense(N, activation="sigmoid")   →  N개, 각각 0~1  # 여러 개 가능
+회귀          Dense(1)                         →  -3.2, 41.7 …   # 아무 실수`,
+      code: [
+        [String.raw`model = keras.Sequential([
+    layers.Dense(64, activation="relu"),
+    layers.Dense(64, activation="relu"),
+    layers.Dense(1)
+])`, "회귀(집값). 마지막 층에 활성화가 없다"],
+        [String.raw`model = keras.Sequential([
+    layers.Dense(16, activation="relu"),
+    layers.Dense(16, activation="relu"),
+    layers.Dense(1, activation="sigmoid")
+])`, "이진 분류(리뷰 긍정/부정). 마지막만 다르다"],
+      ],
+      trap: "회귀 출력에 sigmoid 를 붙이면 0~1 밖의 값을 영영 못 낸다.",
+    },
+    {
+      id: "logits", t: "logits = 활성화를 거치기 전의 점수",
+      key: "softmax·sigmoid ==직전의 날것 점수==를 로짓이라 부른다. 모델이 로짓을 내면 손실에 그렇다고 알려 준다.",
+      ex: `
+logits  [2, 1, 0]            # 합이 1이 아니다. 음수도 된다
+   ↓ softmax
+probs   [0.67, 0.24, 0.09]   # 합 = 1
+
+둘 다 가장 큰 칸은 0번  →  고르는 답은 같다`,
+      code: [
+        [String.raw`layers.Dense(10)`, "활성화 없는 출력층 → 로짓 10개"],
+        [String.raw`loss = keras.losses.SparseCategoricalCrossentropy(
+    from_logits=True
+)`, "'예측이 확률이 아니라 로짓이다' → 손실이 softmax 를 대신 한다"],
+        [String.raw`layers.Dense(10, activation="softmax")`, "확률을 내는 출력층이면"],
+        [String.raw`loss = "sparse_categorical_crossentropy"`, "`from_logits` 없이 쓴다(기본값 False)"],
+      ],
+      trap: "층에 softmax 를 넣고 `from_logits=True` 도 주면 softmax 가 두 번 걸린다. 오류는 안 난다.",
+    },
+  ],
+});
+
+LAB.add({
+  id: "loss", g: "learn", name: "손실 함수", en: "Loss function",
+  one: "예측이 정답에서 얼마나 틀렸는지를 숫자 하나로. 훈련은 이 숫자를 줄이는 일이다.",
+  needs: ["activation"],
+  mods: [
+    {
+      id: "scalar", t: "손실 = 틀린 정도를 숫자 하나로",
+      key: "샘플마다 틀린 정도를 구하고 ==평균 내서 숫자 하나==로 만든다. 0 이면 완벽, 클수록 많이 틀렸다.",
+      ex: `
+샘플별 손실  [0.1, 2.3, 0.4, 0.2]      # 1번 샘플을 크게 틀렸다
+평균        (0.1 + 2.3 + 0.4 + 0.2) ÷ 4  →  0.75`,
+      code: [
+        [String.raw`predictions = model(images_batch)`, "(128, 784) → (128, 10)"],
+        [String.raw`loss = ops.sparse_categorical_crossentropy(
+    labels_batch, predictions
+)`, "(정답, 예측) 순서. 샘플마다 하나 → `(128,)`"],
+        [String.raw`average_loss = ops.mean(loss)`, "평균 → 숫자 하나, shape `()`"],
+      ],
+      trap: "인자 순서는 (정답, 예측) 이다. `y_true, y_pred` 라는 이름으로 자주 나온다.",
+    },
+    {
+      id: "mse", t: "MSE = 차이를 제곱해서 평균",
+      key: "회귀의 기본 손실. 제곱이라 ==크게 틀린 샘플==이 훨씬 크게 잡힌다.",
+      ex: `
+정답   [3, 5, 2, 6]
+예측   [2, 5, 4, 7]
+차이   [1, 0, -2, -1]
+제곱   [1, 0, 4, 1]      →  평균 6 ÷ 4  →  1.5
+
+차이 2 는 차이 1 의 4배로 계산된다`,
+      code: [
+        [String.raw`targets = np.array([3., 5., 2., 6.])`, ""],
+        [String.raw`predictions = np.array([2., 5., 4., 7.])`, ""],
+        [String.raw`per_sample = np.square(targets - predictions)`, "칸마다 빼고 제곱 → `[1. 0. 4. 1.]`"],
+        [String.raw`per_sample.mean()`, "→ `1.5`"],
+        [String.raw`model.compile(optimizer="adam", loss="mean_squared_error")`, "케라스에서는 이름으로. `\"mse\"` 도 같다"],
+      ],
+      trap: "단위가 제곱이다. 집값(만 달러)의 MSE 는 '만 달러의 제곱'이라 바로 읽기 어렵다.",
+    },
+    {
+      id: "mae", t: "MAE = 차이의 절댓값을 평균",
+      key: "==평균적으로 얼마만큼 틀리나==를 정답과 같은 단위로 말해 준다. 회귀에서 사람이 보는 지표로 쓴다.",
+      ex: `
+정답   [3, 5, 2, 6]
+예측   [2, 5, 4, 7]
+|차이| [1, 0, 2, 1]      →  평균 4 ÷ 4  →  1.0     # 평균 1만큼 틀린다
+
+같은 데이터의 MSE 는 1.5`,
+      code: [
+        [String.raw`np.abs(targets - predictions).mean()`, "`np.abs` 는 칸마다 절댓값 → `1.0`"],
+        [String.raw`model.compile(
+    optimizer="adam",
+    loss="mean_squared_error",
+    metrics=["mean_absolute_error"],
+)`, "MSE 로 훈련하고, MAE 로 읽는다"],
+      ],
+    },
+    {
+      id: "bce", t: "이진 크로스엔트로피 = 정답 쪽 확률의 -log",
+      key: "정답에 준 확률 `p` 에 `-log(p)` 를 매긴다. ==자신 있게 틀릴수록== 손실이 폭발한다.",
+      ex: `
+정답에 준 확률   손실 -log(p)
+   0.99      →  0.01
+   0.9       →  0.105
+   0.5       →  0.693
+   0.1       →  2.30         # 자신 있게 틀림
+   0.01      →  4.61
+
+정답 1, 예측 0.9  →  -log(0.9)      →  0.105
+정답 0, 예측 0.2  →  -log(1 - 0.2)  →  0.223     # 정답이 0 이면 1-p 를 본다`,
+      code: [
+        [String.raw`y = np.array([1., 0.])`, "정답"],
+        [String.raw`p = np.array([0.9, 0.2])`, "sigmoid 가 낸 '1일 확률'"],
+        [String.raw`loss = -(y * np.log(p) + (1 - y) * np.log(1 - p))`, "y 가 1이면 앞 항만, 0이면 뒤 항만 남는다 → `[0.105 0.223]`"],
+        [String.raw`loss.mean()`, "→ `0.164`"],
+        [String.raw`model.compile(optimizer="adam",
+              loss="binary_crossentropy",
+              metrics=["accuracy"])`, "케라스에서는 이름으로"],
+      ],
+      trap: "여기서 `log` 는 자연로그(ln)다. `np.log` 가 그것이다.",
+    },
+    {
+      id: "cce", t: "범주형 크로스엔트로피 = 정답 클래스 확률의 -log",
+      key: "확률 여러 개 중 ==정답 자리의 확률 하나만== 본다. 나머지 칸은 계산에 안 들어간다.",
+      ex: `
+예측  [0.7, 0.2, 0.1]
+
+정답이 0번  →  -log(0.7)  →  0.357
+정답이 1번  →  -log(0.2)  →  1.61
+정답이 2번  →  -log(0.1)  →  2.30
+
+클래스 10개를 찍으면 확률 0.1 씩  →  손실 2.30     # 훈련 첫 손실이 이 근처`,
+      code: [
+        [String.raw`p = np.array([[0.7, 0.2, 0.1], [0.1, 0.1, 0.8]])`, "샘플 2개 × 클래스 3개 확률 (2, 3)"],
+        [String.raw`y = np.array([[1, 0, 0], [0, 0, 1]])`, "원-핫 정답 (2, 3). 정답은 0번, 2번"],
+        [String.raw`loss = -(y * np.log(p)).sum(axis=-1)`, "0 을 곱한 칸은 사라진다 → `[0.357 0.223]`  (2,)"],
+        [String.raw`loss.mean()`, "→ `0.29`"],
+      ],
+      trap: "손실 0.357 은 '정답에 확률 0.7 을 줬다'는 뜻이다. `e^-손실` 로 되돌릴 수 있다.",
+    },
+    {
+      id: "sparse", t: "categorical vs sparse = 정답 모양만 다르다",
+      key: "정답이 원-핫이면 `categorical_`, ==정수 번호 그대로==면 `sparse_categorical_`. 계산 값은 같다.",
+      ex: `
+예측 [0.1, 0.1, 0.8]
+
+정답 [0, 0, 1]   categorical_crossentropy         →  -log(0.8)  →  0.223
+정답 2           sparse_categorical_crossentropy  →  -log(0.8)  →  0.223`,
+      code: [
+        [String.raw`y = np.array([0, 2])`, "정수 레이블 (2,)"],
+        [String.raw`picked = p[np.arange(2), y]`, "0번 줄의 0번 칸, 1번 줄의 2번 칸 → `[0.7 0.8]`"],
+        [String.raw`-np.log(picked)`, "→ `[0.357 0.223]`  원-핫으로 구한 값과 같다"],
+        [String.raw`ops.sparse_categorical_crossentropy(y, p)`, "케라스가 제공하는 같은 계산"],
+        [String.raw`model.compile(optimizer="adam",
+              loss="sparse_categorical_crossentropy",
+              metrics=["accuracy"])`, "레이블이 `[5, 0, 4, ...]` 같은 정수일 때"],
+      ],
+      trap: "짝이 틀리면 shape 오류가 난다. 레이블 shape 이 (N,) 이면 sparse, (N, 클래스 수) 면 categorical.",
+    },
+    {
+      id: "pairs", t: "문제마다 정해진 짝: 마지막 층 + 손실",
+      key: "문제 종류가 정해지면 ==마지막 층과 손실은 같이== 정해진다.",
+      ex: `
+문제            마지막 층                    손실
+이진 분류       Dense(1, "sigmoid")    →  binary_crossentropy
+다중 분류       Dense(N, "softmax")    →  categorical_crossentropy
+                                          sparse_categorical_crossentropy
+다중 레이블     Dense(N, "sigmoid")    →  binary_crossentropy
+회귀           Dense(1)               →  mse`,
+      code: [
+        [String.raw`model = keras.Sequential([
+    layers.Dense(64, activation="relu"),
+    layers.Dense(64, activation="relu"),
+    layers.Dense(46, activation="softmax")
+])`, "기사를 46개 토픽 중 하나로 → softmax 46개"],
+        [String.raw`model.compile(optimizer="adam",
+              loss="categorical_crossentropy",
+              metrics=["accuracy"])`, "softmax 의 짝. 레이블은 원-핫 (N, 46)"],
+      ],
+      trap: "다중 레이블은 클래스가 여러 개여도 sigmoid + binary 다. 칸마다 '맞다/아니다'를 따로 묻는다.",
+    },
+    {
+      id: "vs-metric", t: "손실은 모델이 줄이고, 지표는 사람이 본다",
+      key: "손실은 ==미분할 수 있어야== 한다. 정확도는 맞다/틀리다뿐이라 미분이 안 돼 손실로 못 쓴다.",
+      ex: `
+정답 1 일 때
+예측 0.51  →  정확도: 맞음   손실 0.673
+예측 0.99  →  정확도: 맞음   손실 0.010     # 정확도는 같고 손실만 다르다
+예측 0.49  →  정확도: 틀림   손실 0.713
+
+0.49 → 0.51 로 조금 나아져도 손실은 조금, 정확도는 0 → 1 로 뚝 뛴다`,
+      code: [
+        [String.raw`model.compile(
+    optimizer="adam",
+    loss="sparse_categorical_crossentropy",
+    metrics=["accuracy"],
+)`, "`loss` 는 하나: 옵티마이저가 줄인다. `metrics` 는 리스트: 로그에 찍힐 뿐"],
+        [String.raw`test_loss, test_acc = model.evaluate(test_images, test_labels)`, "손실과 지표를 순서대로 돌려준다. 튜플 풀기"],
+      ],
+      trap: "`metrics` 다. `matrics` 로 쓰면 오류가 난다.",
+    },
+  ],
+});
+
+LAB.add({
+  id: "gradient", g: "learn", name: "그레이디언트", en: "Gradient",
+  one: "가중치를 조금 올리면 손실이 얼마나 변하는가. 가중치마다 하나씩 있는 기울기.",
+  needs: ["loss"],
+  mods: [
+    {
+      id: "slope", t: "기울기 = w 를 조금 올리면 손실이 몇 배로 따라오나",
+      key: "`loss = w²`, `w = 3` 이면 기울기는 6 이다. ==w 를 0.01 올리면 손실이 약 0.06== 오른다.",
+      ex: `
+loss = w²
+
+w = 3      →  loss 9
+w = 3.01   →  loss 9.0601          # 0.0601 늘었다
+
+0.0601 ÷ 0.01  →  약 6             # 이것이 기울기
+공식으로: w² 의 기울기 = 2w = 2 × 3  →  6`,
+      code: [
+        [String.raw`def loss_fn(w):`, ""],
+        [String.raw`    return w * w`, ""],
+        [String.raw`(loss_fn(3.01) - loss_fn(3.0)) / 0.01`, "조금 올려 보고 변화를 잰다 → 약 `6.01`"],
+      ],
+      trap: "이렇게 올려 보며 재면 가중치 하나마다 모델을 다시 돌려야 한다. 그래서 미분으로 한 번에 구한다.",
+    },
+    {
+      id: "direction", t: "기울기의 반대 방향으로 가면 손실이 준다",
+      key: "기울기가 ==양수면 w 를 내리고, 음수면 올린다.== 그래서 항상 `w - 기울기` 방향이다.",
+      ex: `
+loss = w²   (가장 낮은 곳은 w = 0)
+
+w =  3  →  기울기  6 (양수)  →  w 를 내린다   3 - 0.6  →  2.4
+w = -3  →  기울기 -6 (음수)  →  w 를 올린다  -3 + 0.6  →  -2.4
+
+loss  9  →  5.76      # 두 경우 모두 줄었다`,
+      code: [
+        [String.raw`w = 3.0`, ""],
+        [String.raw`gradient = 2 * w`, "→ `6.0`"],
+        [String.raw`w = w - 0.1 * gradient`, "반대 방향으로 조금 → `2.4`"],
+        [String.raw`w * w`, "→ `5.76`  9 에서 줄었다"],
+      ],
+      trap: "기울기는 '어느 쪽으로 가면 손실이 커지나'다. 그대로 더하면 손실이 커진다.",
+    },
+    {
+      id: "chain", t: "연쇄 법칙 = 단계별 기울기를 곱한다",
+      key: "계산이 여러 단계면 ==각 단계의 기울기를 곱하면== 전체 기울기다.",
+      ex: `
+y = 3x          loss = y²          x = 2  →  y = 6  →  loss = 36
+
+loss 가 y 에 대해:  2y = 12
+y 가 x 에 대해:     3
+loss 가 x 에 대해:  12 × 3  →  36
+
+검산: loss = (3x)² = 9x²  →  기울기 18x = 18 × 2  →  36`,
+      code: [
+        [String.raw`x = 2.0`, ""],
+        [String.raw`y = 3 * x`, "→ `6.0`"],
+        [String.raw`loss = y * y`, "→ `36.0`"],
+        [String.raw`dloss_dy = 2 * y`, "→ `12.0`  `dloss_dy` 는 'loss 를 y 로 미분'이라는 이름"],
+        [String.raw`dy_dx = 3`, ""],
+        [String.raw`dloss_dx = dloss_dy * dy_dx`, "곱한다 → `36.0`"],
+      ],
+      trap: "소스코드의 `grad_loss_wrt_W` 는 'W 에 대한 loss 의 그레이디언트'다. wrt = with respect to.",
+    },
+    {
+      id: "shape", t: "그레이디언트의 shape = 가중치의 shape",
+      key: "기울기는 ==가중치 칸마다 하나==다. 그래서 `W` 와 그레이디언트는 shape 가 똑같다.",
+      ex: `
+W    = [[1, 2],        (2, 2)      loss = 모든 칸의 제곱의 합
+        [3, 4]]                         = 1 + 4 + 9 + 16 = 30
+
+grad = [[2, 4],        (2, 2)      # 칸마다 2 × w
+        [6, 8]]
+
+grad[1][0] = 6  →  W[1][0] 을 0.01 올리면 손실이 약 0.06 오른다`,
+      code: [
+        [String.raw`W = tf.Variable(initial_value=tf.random.uniform(shape=(2, 1)))`, "(2, 1)"],
+        [String.raw`b = tf.Variable(initial_value=tf.zeros(shape=(1,)))`, "(1,)"],
+        [String.raw`with tf.GradientTape() as tape:
+    predictions = tf.matmul(inputs, W) + b
+    loss = tf.reduce_mean(tf.square(targets - predictions))`, "(2000, 2) @ (2, 1) → (2000, 1). 손실은 숫자 하나"],
+        [String.raw`grad_W, grad_b = tape.gradient(loss, [W, b])`, "리스트로 물으면 같은 순서의 리스트로 답한다"],
+        [String.raw`grad_W.shape, grad_b.shape`, "→ `(2, 1)`, `(1,)`  W, b 와 같다"],
+      ],
+      trap: "손실은 숫자 하나여야 한다. 그래서 미분 전에 평균을 낸다.",
+    },
+    {
+      id: "tape", t: "tf.GradientTape = 계산을 녹화했다가 기울기를 묻는다",
+      key: "`with` 블록 ==안에서 한 계산만== 녹화된다. 블록을 나와서 `tape.gradient(무엇을, 무엇으로)` 를 묻는다.",
+      ex: `
+x = 3
+녹화:  y = x × x  →  9
+질문:  y 를 x 로 미분하면?  →  6`,
+      code: [
+        [String.raw`import tensorflow as tf`, ""],
+        [String.raw`x = tf.Variable(initial_value=3.0)`, "값이 바뀔 수 있는 텐서. 테이프가 지켜보는 대상"],
+        [String.raw`with tf.GradientTape() as tape:`, "`with A as 이름:` 들여쓴 블록 동안만 A 가 켜진다"],
+        [String.raw`    y = x * x`, "녹화되는 계산 → `9.0`"],
+        [String.raw`grad = tape.gradient(y, x)`, "들여쓰기 밖 = 녹화 끝. → `6.0`"],
+      ],
+      trap: "블록 밖에서 한 계산은 테이프가 모른다. 기울기가 `None` 으로 나오면 이것부터 의심한다.",
+    },
+    {
+      id: "torch", t: "파이토치 = backward() 를 부르면 .grad 에 채워진다",
+      key: "텐서가 자기 계산을 기억한다. `.grad` 는 ==덮어쓰지 않고 더해지므로== 스텝마다 비운다.",
+      ex: `
+w = 3,  loss = w²
+
+loss 계산 + backward()       →  w.grad = 6
+한 번 더 계산 + backward()   →  w.grad = 12       # 6 + 6. 누적됐다
+w.grad = None                →  비운다`,
+      code: [
+        [String.raw`import torch`, ""],
+        [String.raw`w = torch.tensor(3.0, requires_grad=True)`, "'이 텐서의 기울기가 필요하다'는 표시"],
+        [String.raw`loss = w * w`, ""],
+        [String.raw`loss.backward()`, "뒤로 거슬러 가며 기울기를 계산. 반환값은 없다"],
+        [String.raw`w.grad`, "→ `tensor(6.)`"],
+        [String.raw`w.grad = None`, "다음 스텝 전에 비운다"],
+      ],
+      trap: "실제 코드에서는 `model.zero_grad()` 나 `optimizer.zero_grad()` 가 이 비우기를 한다.",
+    },
+    {
+      id: "jax", t: "JAX = 함수를 넣으면 기울기 함수가 나온다",
+      key: "`jax.grad(f)` 는 값이 아니라 ==함수==를 돌려준다. 그 함수에 숫자를 넣어야 기울기가 나온다.",
+      ex: `
+loss_fn(w) = w²
+
+jax.grad(loss_fn)        →  grad_fn        # 아직 숫자가 아니다
+grad_fn(3.0)             →  6.0
+grad_fn(5.0)             →  10.0`,
+      code: [
+        [String.raw`import jax`, ""],
+        [String.raw`def loss_fn(w):`, ""],
+        [String.raw`    return w * w`, ""],
+        [String.raw`grad_fn = jax.grad(loss_fn)`, "함수를 받아 새 함수를 만든다. `loss_fn` 뒤에 괄호가 없다"],
+        [String.raw`grad_fn(3.0)`, "→ `6.0`"],
+        [String.raw`loss, grad = jax.value_and_grad(loss_fn)(3.0)`, "손실 값도 같이 → `9.0`, `6.0`. 괄호 두 번: 만들고 바로 호출"],
+      ],
+      trap: "==첫 번째 인자==에 대해서만 미분한다. 그래서 가중치 묶음을 첫 인자로 받는다: `compute_loss(state, x, y)`.",
+    },
+    {
+      id: "backprop", t: "역전파 = 손실에서 출발해 뒤에서 앞으로 곱해 간다",
+      key: "연쇄 법칙을 ==마지막 층부터 거꾸로== 적용한다. 뒤에서 구한 값을 앞 층이 다시 쓴다.",
+      ex: `
+정방향 →   x = 1   h = w1·x = 2   y = w2·h = 6   loss = (y - 5)² = 1
+           (w1 = 2, w2 = 3)
+
+← 역방향
+loss → y    2 × (6 - 5)            →  2
+     → w2   2 × h  = 2 × 2         →  4     # w2 의 기울기
+     → h    2 × w2 = 2 × 3         →  6
+     → w1   6 × x  = 6 × 1         →  6     # w1 의 기울기`,
+      code: [
+        [String.raw`loss_value = loss(
+    y_true, softmax(dot(relu(dot(inputs, W1) + b1), W2) + b2)
+)`, "두 층 모델의 손실은 함수 속의 함수다. 안쪽이 먼저 계산된다"],
+        [String.raw`gradients = tape.gradient(average_loss, model.weights)`, "역전파 전체가 이 한 줄. 손으로 하지 않는다"],
+        [String.raw`[g.shape for g in gradients]`, "→ `(784, 512), (512,), (512, 10), (10,)`  가중치와 같은 순서·모양"],
+      ],
+      trap: "`[f(g) for g in 목록]` 은 목록의 원소마다 f 를 적용해 새 리스트를 만드는 문법이다.",
+    },
+  ],
+});
+
+LAB.add({
+  id: "optimizer", g: "learn", name: "옵티마이저", en: "Optimizer",
+  one: "그레이디언트를 받아 가중치를 실제로 고치는 규칙.",
+  needs: ["gradient"],
+  mods: [
+    {
+      id: "update", t: "갱신 규칙 = w - lr × grad",
+      key: "기울기에 ==학습률(lr)==을 곱한 만큼 뺀다. 이 한 줄이 '학습'이다.",
+      ex: `
+loss = w²,  lr = 0.1
+
+w = 3      grad 6      3 - 0.1 × 6        →  2.4       # loss 9 → 5.76
+w = 2.4    grad 4.8    2.4 - 0.1 × 4.8    →  1.92      # loss 3.69
+w = 1.92   grad 3.84   1.92 - 0.1 × 3.84  →  1.536     # loss 2.36`,
+      code: [
+        [String.raw`learning_rate = 0.1`, "한 걸음의 크기"],
+        [String.raw`w = 3.0`, ""],
+        [String.raw`for step in range(3):`, "3번 반복"],
+        [String.raw`    gradient = 2 * w`, "w² 의 기울기"],
+        [String.raw`    w = w - learning_rate * gradient`, "→ `2.4`, `1.92`, `1.536`"],
+      ],
+      trap: "가중치가 0 에 가까워질수록 기울기도 작아져 걸음이 저절로 줄어든다.",
+    },
+    {
+      id: "lr", t: "학습률: 크면 튀고, 작으면 안 간다",
+      key: "같은 `loss = w²`, `w = 3` 에서 ==lr 만 바꾼== 결과다.",
+      ex: `
+lr = 0.001   3 → 2.994 → 2.988 → …      # 절반이 되려면 약 350걸음
+lr = 0.1     3 → 2.4   → 1.92  → …      # 잘 내려간다
+lr = 0.5     3 → 0                      # 이 함수에서는 한 번에 도착
+lr = 1       3 → -3 → 3 → -3 → …        # 제자리에서 왕복
+lr = 1.5     3 → -6 → 12 → -24 → …      # 발산. 손실이 커진다`,
+      code: [
+        [String.raw`keras.optimizers.RMSprop(learning_rate=1.0)`, "너무 크다 → 손실이 들쭉날쭉하거나 발산"],
+        [String.raw`keras.optimizers.RMSprop(learning_rate=1e-2)`, "`1e-2` = 0.01"],
+        [String.raw`keras.optimizers.Adam(learning_rate=1e-5)`, "`1e-5` = 0.00001. 이미 훈련된 모델을 살짝만 고칠 때"],
+      ],
+      trap: "손실이 `nan` 이 되거나 오르내리기만 하면 학습률부터 10배 줄여 본다.",
+    },
+    {
+      id: "sgd", t: "SGD = 배치 하나 보고 한 걸음",
+      key: "전체 데이터가 아니라 ==배치 하나로 기울기를 구해 바로 한 걸음== 간다. 가장 단순한 옵티마이저다.",
+      ex: `
+전체 60000장으로 기울기 1번  →  1 에포크에 1걸음
+128장씩 잘라서               →  1 에포크에 469걸음     # 미니 배치 SGD
+
+배치마다 기울기가 조금씩 다르다  →  비틀거리며 내려간다`,
+      code: [
+        [String.raw`learning_rate = 1e-3`, "0.001"],
+        [String.raw`def update_weights(gradients, weights):`, "둘 다 리스트. 순서가 같다: [W, b, W, b]"],
+        [String.raw`    for g, w in zip(gradients, weights):`, "`zip` 은 두 리스트를 짝지어 하나씩 꺼낸다"],
+        [String.raw`        w.assign(w - g * learning_rate)`, "변수의 값을 새 값으로 바꿔 넣는다"],
+      ],
+      trap: "`w = w - ...` 가 아니라 `w.assign(...)` 이다. 변수 객체는 그대로 두고 안의 값만 바꾼다.",
+    },
+    {
+      id: "momentum", t: "모멘텀 = 이전 걸음을 기억한다",
+      key: "지금 기울기에 ==직전 속도==를 더해 움직인다. 같은 방향이 이어지면 빨라지고, 평평한 곳도 지나간다.",
+      ex: `
+기울기가 계속 1,  lr = 0.1,  momentum = 0.5
+
+            1걸음     2걸음     3걸음
+SGD 걸음    -0.1      -0.1      -0.1
+속도        -0.1      -0.15     -0.175      # 0.5 × 이전 속도 - 0.1
+모멘텀 걸음  -0.15     -0.175    -0.1875     # 0.5 × 속도 - 0.1
+
+4걸음째에 기울기가 0 이 돼도  →  속도 -0.0875 로 계속 간다`,
+      code: [
+        [String.raw`past_velocity = 0.0`, "처음엔 속도가 없다"],
+        [String.raw`momentum = 0.1`, "이전 속도를 얼마나 남길지"],
+        [String.raw`velocity = momentum * past_velocity - learning_rate * gradient`, "이전 속도의 일부 + 지금 기울기만큼의 걸음"],
+        [String.raw`w = w + momentum * velocity - learning_rate * gradient`, "속도를 얹어서 움직인다"],
+        [String.raw`past_velocity = velocity`, "다음 걸음을 위해 기억"],
+        [String.raw`keras.optimizers.SGD(learning_rate=0.01, momentum=0.9)`, "케라스에서는 인자 하나"],
+      ],
+      trap: "옵티마이저도 상태(속도)를 가진다. 그래서 훈련을 이어 하려면 옵티마이저도 저장한다.",
+    },
+    {
+      id: "adaptive", t: "Adam · RMSprop = 가중치마다 보폭을 따로",
+      key: "기울기가 큰 가중치는 보폭을 줄이고, 작은 가중치는 키운다. ==Adam 이 기본 선택==이다.",
+      ex: `
+기울기        [100,   0.01]         # 가중치 2개, 크기가 만 배 차이
+
+SGD  (lr 0.001)   걸음 [0.1,   0.00001]     # 하나는 뛰고 하나는 멈춰 있다
+Adam (lr 0.001)   걸음 [0.001, 0.001]       # 첫 걸음은 둘 다 lr 만큼`,
+      code: [
+        [String.raw`model.compile(optimizer="adam",
+              loss="binary_crossentropy",
+              metrics=["accuracy"])`, "이름만 주면 기본 설정(학습률 0.001)"],
+        [String.raw`keras.optimizers.RMSprop(learning_rate=0.1)`, "RMSprop 도 같은 계열. 쓰는 모양이 같다"],
+      ],
+      trap: "Adam 은 '모멘텀 + 가중치별 보폭'이다. 내부 식을 몰라도 `learning_rate` 하나만 읽으면 된다.",
+    },
+    {
+      id: "forms", t: "코드에서 만나는 세 가지 모양",
+      key: "==문자열==은 기본 설정, ==객체==는 학습률을 바꿀 때 쓴다.",
+      ex: `
+optimizer="adam"                              # 기본 학습률 0.001
+keras.optimizers.Adam(learning_rate=1e-3)     # 위와 같다
+keras.optimizers.Adam(5e-5)                   # 이름 없이 첫 인자 = 학습률
+
+1e-3 = 0.001      5e-5 = 0.00005`,
+      code: [
+        [String.raw`model.compile(optimizer="adam", loss="mse")`, "문자열"],
+        [String.raw`model.compile(
+    optimizer=keras.optimizers.RMSprop(learning_rate=0.1),
+    loss=keras.losses.MeanSquaredError(),
+    metrics=[keras.metrics.BinaryAccuracy()],
+)`, "객체. 손실과 지표도 문자열 대신 객체로 줄 수 있다"],
+        [String.raw`optimizer = keras.optimizers.Adam()`, "변수에 담아 두는 모양. 훈련 루프를 직접 쓸 때"],
+      ],
+      trap: "`Adam()` 처럼 괄호를 붙여야 객체가 만들어진다. `Adam` 만 쓰면 클래스 자체다.",
+    },
+    {
+      id: "apply", t: "optimizer.apply(grads, weights) = 갱신 한 번",
+      key: "기울기 목록과 가중치 목록을 ==같은 순서로== 넘기면 가중치가 그 자리에서 바뀐다. 반환값을 받지 않는다.",
+      ex: `
+weights  [3,   1  ]
+grads    [6,  -2  ]        lr = 0.1 인 SGD 라면
+
+apply 후  [3 - 0.6,  1 + 0.2]  →  [2.4, 1.2]`,
+      code: [
+        [String.raw`optimizer = keras.optimizers.Adam()`, ""],
+        [String.raw`def train_step(inputs, targets):`, ""],
+        [String.raw`    with tf.GradientTape() as tape:`, "녹화 시작"],
+        [String.raw`        predictions = model(inputs, training=True)`, "정방향. `training=True` 는 '지금은 훈련 중'"],
+        [String.raw`        loss = loss_fn(targets, predictions)`, "손실 = 숫자 하나"],
+        [String.raw`    gradients = tape.gradient(loss, model.trainable_weights)`, "가중치마다 기울기"],
+        [String.raw`    optimizer.apply(gradients, model.trainable_weights)`, "`w = w - lr * grad` 를 모든 가중치에"],
+        [String.raw`    return loss`, ""],
+      ],
+      trap: "파이토치 옵티마이저는 `optimizer.step()` 이 같은 일을 한다. 그 뒤에 `model.zero_grad()` 가 따라온다.",
+    },
+  ],
+});
+
+LAB.add({
+  id: "train-loop", g: "learn", name: "훈련 루프", en: "Training loop",
+  one: "배치를 넣고, 틀린 정도를 재고, 가중치를 고친다. 이것을 수천 번 반복한다.",
+  needs: ["dataset", "dense", "loss", "gradient", "optimizer"],
+  mods: [
+    {
+      id: "four-steps", t: "한 스텝 = 뽑고 → 예측하고 → 재고 → 고친다",
+      key: "① 배치 뽑기 ② 정방향(예측) ③ 손실 ④ 역방향(기울기) + 갱신. ==이 네 동작이 한 스텝==이다.",
+      ex: `
+모델: 예측 = w × x        w = 3,  lr = 0.1
+
+① 배치    x = 2,  정답 10
+② 예측    3 × 2                    →  6
+③ 손실    (6 - 10)²                →  16
+④ 기울기  2 × (6 - 10) × 2         →  -16
+   갱신   3 - 0.1 × (-16)          →  w = 4.6
+
+다음 스텝:  예측 9.2  →  손실 0.64      # 16 에서 줄었다`,
+      code: [
+        [String.raw`def train_step(inputs, targets):`, "① 배치는 인자로 들어온다"],
+        [String.raw`    predictions = model(inputs, training=True)`, "② 정방향"],
+        [String.raw`    loss = loss_fn(targets, predictions)`, "③ 손실"],
+        [String.raw`    gradients = get_gradients_of(loss, wrt=model.trainable_weights)`, "④ 역방향. 의사 코드: 프레임워크마다 이 줄만 다르다"],
+        [String.raw`    optimizer.apply(gradients, model.trainable_weights)`, "④ 갱신"],
+      ],
+      trap: "어떤 모델의 소스코드든 훈련 부분은 이 네 줄의 변형이다.",
+    },
+    {
+      id: "counts", t: "에포크 · 배치 · 스텝의 숫자 관계",
+      key: "==스텝 = 배치 1개 = 갱신 1번.== 에포크 = 데이터 전체를 한 바퀴.",
+      ex: `
+샘플 1000개,  batch_size 100,  epochs 5
+
+1 에포크  =  1000 ÷ 100  →  10 스텝
+5 에포크               →  50 스텝        # 가중치를 50번 고친다
+
+MNIST:  60000 ÷ 128 = 468.75  →  469 스텝     # 마지막 배치는 96장`,
+      code: [
+        [String.raw`class BatchGenerator:
+    def __init__(self, images, labels, batch_size=128):
+        self.index = 0
+        self.images = images
+        self.labels = labels
+        self.batch_size = batch_size
+        self.num_batches = math.ceil(len(images) / batch_size)`, "`index` 는 어디까지 꺼냈나. `ceil` 은 올림 → `469`"],
+        [String.raw`    def next(self):
+        images = self.images[self.index : self.index + self.batch_size]
+        labels = self.labels[self.index : self.index + self.batch_size]
+        self.index += self.batch_size
+        return images, labels`, "index 부터 128개를 자르고 index 를 128 민다. 이미지와 레이블은 같은 위치"],
+      ],
+      trap: "`batch_size` 를 2배로 하면 에포크당 스텝이 절반이 된다. 갱신 횟수가 준다.",
+    },
+    {
+      id: "step-code", t: "밑바닥 구현 ① one_training_step",
+      key: "①②③ 은 ==테이프 안에서==, ④ 기울기는 테이프로, 갱신은 `update_weights` 로 한다.",
+      ex: `
+images_batch (128, 784)  →  predictions (128, 10)
+                         →  loss (128,)  →  average_loss ()
+                         →  gradients [(784, 512), (512,), (512, 10), (10,)]`,
+      code: [
+        [String.raw`def one_training_step(model, images_batch, labels_batch):`, ""],
+        [String.raw`    with tf.GradientTape() as tape:`, "여기부터 녹화"],
+        [String.raw`        predictions = model(images_batch)`, "② 정방향 → (128, 10)"],
+        [String.raw`        loss = ops.sparse_categorical_crossentropy(
+            labels_batch, predictions
+        )`, "③ 샘플별 손실 → (128,)"],
+        [String.raw`        average_loss = ops.mean(loss)`, "숫자 하나로"],
+        [String.raw`    gradients = tape.gradient(average_loss, model.weights)`, "④ 역방향. 가중치 4개에 대한 기울기 4개"],
+        [String.raw`    update_weights(gradients, model.weights)`, "④ 갱신: `w.assign(w - g * learning_rate)`"],
+        [String.raw`    return average_loss`, "로그에 찍을 값"],
+      ],
+      trap: "`tape.gradient` 는 `with` 블록 밖(들여쓰기 한 칸 앞)에 있다.",
+    },
+    {
+      id: "loop-code", t: "밑바닥 구현 ② fit = for 문 두 겹",
+      key: "==바깥 for 가 에포크, 안쪽 for 가 배치==다. 안쪽에서 스텝 함수를 부른다.",
+      ex: `
+epochs = 10,  배치 469개
+
+for 에포크 0..9:               # 10바퀴
+    for 배치 0..468:           # 469번
+        one_training_step      # 총 10 × 469 = 4690번`,
+      code: [
+        [String.raw`def fit(model, images, labels, epochs, batch_size=128):`, ""],
+        [String.raw`    for epoch_counter in range(epochs):`, "에포크 반복"],
+        [String.raw`        print(f"에포크 {epoch_counter}")`, "`f\"...{변수}\"` 는 중괄호 자리에 값을 넣는다"],
+        [String.raw`        batch_generator = BatchGenerator(images, labels)`, "에포크마다 처음부터 다시 자른다"],
+        [String.raw`        for batch_counter in range(batch_generator.num_batches):`, "배치 반복: 0 ~ 468"],
+        [String.raw`            images_batch, labels_batch = batch_generator.next()`, "① 배치 뽑기"],
+        [String.raw`            loss = one_training_step(model, images_batch, labels_batch)`, "②③④"],
+        [String.raw`            if batch_counter % 100 == 0:`, "`%` 는 나머지. 100번에 한 번만"],
+        [String.raw`                print(f"{batch_counter}번째 배치 손실: {loss:.2f}")`, "`:.2f` 는 소수 둘째 자리까지"],
+      ],
+    },
+    {
+      id: "keras-fit", t: "model.fit 한 줄 = 위의 for 문 두 겹",
+      key: "`compile` 로 손실과 옵티마이저를 정해 두면, `fit` 이 ==네 동작을 알아서 반복==한다.",
+      ex: `
+model.fit(x, y, epochs=5, batch_size=128)
+
+epochs=5        →  바깥 for 5바퀴
+batch_size=128  →  안쪽 for 469번
+loss            →  ③ 에서 쓸 함수
+optimizer       →  ④ 에서 쓸 규칙
+합계            →  5 × 469 = 2345 스텝`,
+      code: [
+        [String.raw`model.compile(
+    optimizer="adam",
+    loss="sparse_categorical_crossentropy",
+    metrics=["accuracy"],
+)`, "④ 갱신 규칙, ③ 손실, 사람이 볼 지표"],
+        [String.raw`history = model.fit(
+    train_images, train_labels, epochs=5, batch_size=128
+)`, "(60000, 784) 와 (60000,) 을 넘긴다. 자르기는 fit 이 한다"],
+        [String.raw`history.history["loss"]`, "에포크별 손실 리스트 → 길이 5"],
+      ],
+      trap: "`history.history` 는 오타가 아니다. History 객체 안의 `history` 딕셔너리다.",
+    },
+    {
+      id: "log", t: "로그 읽기 = 손실이 줄어드는지만 본다",
+      key: "`469/469` 는 끝낸 스텝 수, `loss` 는 그 에포크의 평균 손실이다. ==에포크마다 loss 가 내려가면== 배우는 중이다.",
+      ex: `
+Epoch 1/5   469/469   accuracy: 0.925   loss: 0.26     # 숫자는 예시
+Epoch 2/5   469/469   accuracy: 0.969   loss: 0.10
+Epoch 3/5   469/469   accuracy: 0.979   loss: 0.07
+Epoch 4/5   469/469   accuracy: 0.985   loss: 0.05
+Epoch 5/5   469/469   accuracy: 0.989   loss: 0.04
+
+클래스 10개를 찍는 수준의 손실 = -log(0.1) = 2.30  →  거기서 출발한다`,
+      code: [
+        [String.raw`history = model.fit(partial_x_train,
+                    partial_y_train,
+                    epochs=20,
+                    batch_size=512,
+                    validation_data=(x_val, y_val))`, "검증 데이터를 주면 로그에 `val_loss` 가 같이 찍힌다"],
+        [String.raw`history_dict = history.history`, "딕셔너리: 이름 → 에포크별 값 리스트"],
+        [String.raw`loss_values = history_dict["loss"]`, "훈련 손실 20개"],
+        [String.raw`val_loss_values = history_dict["val_loss"]`, "검증 손실 20개. 이쪽이 다시 오르면 과대적합"],
+      ],
+      trap: "훈련 손실은 계속 내려가는 게 당연하다. 믿을 숫자는 `val_` 이 붙은 쪽이다.",
+    },
+    {
+      id: "evaluate", t: "평가는 가중치를 고치지 않는다",
+      key: "`evaluate` 와 `predict` 는 ==② 예측 ③ 손실까지만== 한다. ④ 가 없으니 몇 번을 돌려도 모델은 그대로다.",
+      ex: `
+fit       ① ② ③ ④     가중치가 바뀐다
+evaluate  ① ② ③       손실 · 지표만 돌려준다
+predict   ① ②         예측만 돌려준다
+
+훈련 정확도 0.989   테스트 정확도 0.9785      # 처음 보는 데이터에서는 조금 낮다`,
+      code: [
+        [String.raw`test_loss, test_acc = model.evaluate(test_images, test_labels)`, "(10000, 784) 로 채점 → `test_acc` 는 `0.9785`"],
+        [String.raw`predictions = model.predict(new_inputs, batch_size=128)`, "정답 없이 예측만. 128개씩 나눠 계산"],
+        [String.raw`predictions = model(new_inputs)`, "직접 호출해도 예측. 한꺼번에 계산한다"],
+      ],
+      trap: "파이토치에서는 평가 코드를 `with torch.no_grad():` 로 감싼다. '기울기 기록을 끈다'는 뜻이다.",
+    },
+  ],
+});

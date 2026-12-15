@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>딥러닝 객체 사전</title>
+<link rel="stylesheet" href="assets/style.css">
+<style>
+body { background: var(--paper) linear-gradient(var(--rule) 1px, transparent 1px) 0 0 / 100% 36px; min-height: 100vh; }
+.home { max-width: 1240px; margin: 0 auto; padding: 60px 28px 80px; }
+.home small { font: 700 13px var(--mono); letter-spacing: .12em; color: var(--pen); }
+.home h1 { margin: 10px 0 14px; font-size: clamp(42px, 6.4vw, 84px); line-height: 1.08; letter-spacing: -.05em; }
+.home h1 em { font-style: normal; background: linear-gradient(transparent 50%, var(--orange) 50%); padding: 0 .08em; }
+.lead { font-size: 20px; color: var(--ink2); max-width: 720px; margin: 0 0 14px; }
+.lead b { color: var(--ink); }
+.eg { display: inline-block; font: 600 17px var(--mono); background: #fff; border: 1.5px dashed var(--ink2); border-radius: 10px; padding: 8px 16px; margin-bottom: 44px; }
+.eg i { font-style: normal; color: var(--pen); font-weight: 800; }
+.pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px; }
+.pick a { position: relative; display: flex; flex-direction: column; text-decoration: none; background: var(--card); border: 2px solid var(--ink); border-radius: 18px; overflow: hidden; box-shadow: 7px 7px 0 var(--gc); transition: transform .15s, box-shadow .15s; }
+.pick a:hover { transform: translate(-3px, -3px); box-shadow: 10px 10px 0 var(--gc); }
+.pick .art { height: 230px; border-bottom: 2px solid var(--ink); position: relative; overflow: hidden; background: #fff; }
+.pick .tx { padding: 20px 24px 24px; flex: 1; display: flex; flex-direction: column; }
+.pick .no { font: 800 13px var(--mono); color: var(--gc); letter-spacing: .08em; }
+.pick h2 { margin: 2px 0 8px; font-size: 30px; letter-spacing: -.035em; }
+.pick p { margin: 0 0 16px; color: var(--ink2); font-size: 15.5px; flex: 1; }
+.pick .meta { font: 600 12.5px var(--mono); color: var(--ink); }
+.pick .go { position: absolute; right: 20px; bottom: 20px; font-size: 22px; font-weight: 800; }
+/* 1 */
+.a1 { background: var(--ink) !important; }
+.a1 img { position: absolute; width: 58%; border: 5px solid #fff; box-shadow: 0 8px 20px rgba(0,0,0,.4); aspect-ratio: 16/10; object-fit: cover; }
+.a1 img:nth-child(1) { left: 5%; top: 12%; transform: rotate(-5deg); }
+.a1 img:nth-child(2) { left: 38%; top: 34%; transform: rotate(4deg); }
+/* 2 */
+.a2 svg { width: 100%; height: 100%; }
+/* 3 */
+.a3 { padding: 18px 20px; background: var(--paper2) !important; }
+.a3 .m { background: #fff; border: 1.5px solid var(--ink); border-radius: 10px; padding: 12px 14px; box-shadow: 4px 4px 0 var(--orange); }
+.a3 .m b { font-size: 17px; letter-spacing: -.02em; }
+.a3 .m pre { margin: 8px 0 0; font: 600 14px/1.7 var(--mono); }
+.a3 .m pre i { font-style: normal; color: var(--pen); }
+.a3 .c { display: grid; grid-template-columns: 1.1fr 1fr; margin-top: 12px; border: 1.5px solid var(--ink); border-radius: 8px; overflow: hidden; font-size: 12.5px; background: #fff; }
+.a3 .c span { white-space: nowrap; overflow: hidden; font-size: 11.5px; padding: 5px 9px; border-top: 1px solid var(--line); }
+.a3 .c span:nth-child(odd) { font-family: var(--mono); background: var(--code-bg); border-right: 1.5px solid var(--ink); }
+.a3 .c span:nth-child(-n+2) { border-top: 0; }
+.foot { margin-top: 54px; font-size: 14px; color: var(--ink2); display: flex; gap: 8px 22px; flex-wrap: wrap; }
+.foot b { color: var(--ink); }
+@media (max-width: 920px) { .pick { grid-template-columns: 1fr; } .home { padding-top: 36px; } }
+</style>
+</head>
+<body>
+<div class="home">
+  <small>DEEP LEARNING · OBJECT BY OBJECT</small>
+  <h1>딥러닝 <em>객체 사전</em></h1>
+  <p class="lead">장(章)을 버리고 <b>객체</b>로 다시 나눴다. 객체 하나를 <b>개념 하나짜리 모듈</b>로 쪼개고, 설명 대신 숫자를 보여 준다.</p>
+  <div class="eg">[[1,2,3],[4,5,6]] + [10,20,30] <i>→</i> [[11,22,33],[14,25,36]]</div>
+
+  <div class="pick">
+    <a href="showcase.html" style="--gc:#ffcf87">
+      <div class="art a1"><img src="notes/tensor.jpg" alt=""><img src="notes/conv-op.jpg" alt=""></div>
+      <div class="tx"><span class="no">01</span><h2>노트</h2>
+        <p>공책에 손으로 쓴 필기와, 그걸 객체 단위로 엮은 정리. 보여 주기용.</p>
+        <span class="meta" id="m1"></span><span class="go">→</span></div>
+    </a>
+    <a href="mindmap.html" style="--gc:#a9e8d6">
+      <div class="art a2">
+        <svg viewBox="0 0 380 230" fill="none" stroke-width="2.2">
+          <g stroke="#e8a23a"><path d="M92 115C130 115 120 50 160 50"/><path d="M228 50C250 50 245 28 268 28"/><path d="M228 50C250 50 245 60 268 60"/></g>
+          <g stroke="#d8452f"><path d="M92 115C130 115 120 115 160 115"/><path d="M240 115C258 115 252 100 268 100"/><path d="M240 115C258 115 252 132 268 132"/></g>
+          <g stroke="#8a5fd0"><path d="M92 115C130 115 120 182 160 182"/><path d="M228 182C250 182 245 170 268 170"/><path d="M228 182C250 182 245 202 268 202"/></g>
+          <rect x="18" y="95" width="74" height="40" rx="20" fill="#1c2333"/>
+          <rect x="160" y="35" width="68" height="30" rx="15" fill="#e8a23a"/><rect x="160" y="100" width="80" height="30" rx="15" fill="#d8452f"/><rect x="160" y="167" width="68" height="30" rx="15" fill="#8a5fd0"/>
+          <g fill="#fff" stroke="#1c2333" stroke-width="1.5"><rect x="268" y="16" width="62" height="24" rx="12"/><rect x="268" y="48" width="84" height="24" rx="12"/><rect x="268" y="88" width="74" height="24" rx="12"/><rect x="268" y="120" width="56" height="24" rx="12"/><rect x="268" y="158" width="80" height="24" rx="12"/><rect x="268" y="190" width="62" height="24" rx="12"/></g>
+          <g font-family="sans-serif" font-weight="700" font-size="13" stroke="none">
+            <text x="55" y="120" text-anchor="middle" fill="#fff" font-size="15">딥러닝</text>
+            <text x="194" y="55" text-anchor="middle" fill="#fff">데이터</text><text x="200" y="120" text-anchor="middle" fill="#fff">학습 엔진</text><text x="194" y="187" text-anchor="middle" fill="#fff">이미지</text>
+            <g fill="#1c2333" font-size="11.5"><text x="280" y="32">텐서</text><text x="280" y="64">텐서 연산</text><text x="280" y="104">Dense 층</text><text x="280" y="136">손실</text><text x="280" y="174">합성곱 층</text><text x="280" y="206">풀링</text></g>
+          </g>
+        </svg>
+      </div>
+      <div class="tx"><span class="no">02</span><h2>마인드맵</h2>
+        <p>전체가 어떻게 이어지는지 한 장으로. 무엇을 먼저 알아야 하는지 선으로 보인다. 이해용.</p>
+        <span class="meta" id="m2"></span><span class="go">→</span></div>
+    </a>
+    <a href="lab.html" style="--gc:#bcd6f5">
+      <div class="art a3">
+        <div class="m"><b>원소별 연산 = 같은 자리끼리</b><pre>[1, 2, 3] + 1  <i>→</i>  [2, 3, 4]</pre></div>
+        <div class="c"><span>x = np.array([1, 2, 3])</span><span>리스트를 텐서로</span><span>x + 1</span><span>칸마다 1을 더한다</span></div>
+      </div>
+      <div class="tx"><span class="no">03</span><h2>실습설명서</h2>
+        <p>개념 한 줄 + 숫자 예시 + 코드 + 줄별 해설. 한 장씩 넘기는 촬영 모드. 공부용.</p>
+        <span class="meta" id="m3"></span><span class="go">→</span></div>
+    </a>
+  </div>
+  <div class="foot" id="foot"></div>
+</div>
+<script src="assets/core.js"></script>
+<script src="assets/load.js"></script>
+<script>
+document.getElementById("m1").textContent = "손필기 " + LAB.noteCount() + "장";
+document.getElementById("m2").textContent = "그룹 " + LAB.groups.filter(g => LAB.inGroup(g.id).length).length + " · 객체 " + LAB.objs.length;
+document.getElementById("m3").textContent = "객체 " + LAB.objs.length + " · 모듈 " + LAB.modCount();
+document.getElementById("foot").innerHTML = "<b>객체</b>" + LAB.groups.map(g => { const os = LAB.inGroup(g.id); return os.length ? "<span><b style='color:" + g.color + "'>" + g.name + "</b> " + os.map(o => "<a href='lab.html#" + o.id + "' style='text-decoration:none'>" + o.name + "</a>").join(" · ") + "</span>" : ""; }).join("");
+</script>
+</body>
+</html>
