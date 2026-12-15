@@ -172,4 +172,4 @@ tools/check.js   데이터 형식 검사 (node tools/check.js)
 - **소개 글**: <https://jimmy1592.tistory.com/101>
 - **블로그**: [디지털서당](https://jimmy1592.tistory.com/) · **유튜브**: [디지털서당](https://www.youtube.com/@%EB%94%94%EC%A7%80%ED%84%B8%EC%84%9C%EB%8B%B9-666)
 
-자료가 도움이 되었다면 이 저장소에 스타(⭐) 하나를 남겨 주면 다음 작업을 이어 가는 데 큰 힘이 된다.
+자료가 도움이 되었다면 이 저장소에 스타(⭐) 하나를 남겨 주세요. 다음 작업을 이어 가는 데 큰 힘이 됩니다.
