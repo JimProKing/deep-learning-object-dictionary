@@ -145,6 +145,27 @@ function modHTML(m, o) {
     "</article>";
 }
 
+/* 만든 사람. 화면 아래에 들어간다 */
+const AUTHOR = {
+  name: "JimProKing",
+  links: [
+    ["GitHub", "JimProKing", "https://github.com/JimProKing"],
+    ["이 레포", "deep-learning-object-dictionary", "https://github.com/JimProKing/deep-learning-object-dictionary"],
+    ["Blog", "디지털서당", "https://jimmy1592.tistory.com/"],
+    ["YouTube", "디지털서당", "https://www.youtube.com/@%EB%94%94%EC%A7%80%ED%84%B8%EC%84%9C%EB%8B%B9-666"],
+    ["Email", "caramel2516@naver.com", "mailto:caramel2516@naver.com"],
+    ["KakaoTalk", "caramel112", ""],
+  ],
+  issues: "https://github.com/JimProKing/deep-learning-object-dictionary/issues",
+};
+function siteFooter() {
+  return "<footer class='who'><div class='who-in'><div class='who-t'><small>만든 사람</small><b>" + AUTHOR.name + "</b>" +
+    "<p>모든 공부는 종이에 먼저 손으로 정리한다. 틀린 곳을 발견하면 <a href='" + AUTHOR.issues + "' target='_blank' rel='noopener'>이슈</a>로 알려 주면 고친다.</p></div>" +
+    "<div class='who-l'>" + AUTHOR.links.map(([k, v, h]) =>
+      (h ? "<a href='" + h + "'" + (h.startsWith("http") ? " target='_blank' rel='noopener'" : "") + ">" : "<span>") +
+      "<small>" + k + "</small>" + esc(v) + (h ? "</a>" : "</span>")).join("") + "</div></div></footer>";
+}
+
 function topbar(cur) {
   const items = [["index.html", "처음"], ["showcase.html", "노트"], ["mindmap.html", "마인드맵"], ["lab.html", "실습설명서"]];
   return "<nav class='top'><a class='brand' href='index.html'>딥러닝<b>객체 사전</b></a><span class='sp'></span>" +

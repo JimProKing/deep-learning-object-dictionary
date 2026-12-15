@@ -260,7 +260,8 @@ function panel() {
     P.innerHTML = "<div class='g' style='--gc:var(--pen)'>마인드맵</div><h2><span>딥러닝 전체 지도</span></h2>" +
       "<p>객체 <b>" + LAB.objs.length + "</b>개 · 모듈 <b>" + LAB.modCount() + "</b>개.</p>" +
       "<p>모델이 하는 일은 하나다. ==텐서==를 받아 ==층==을 통과시키고, ==손실==을 재고, ==기울기== 반대쪽으로 가중치를 고친다. 나머지는 전부 이 뼈대의 변형이다.</p>".replace(/==([^=]+)==/g, "<mark>$1</mark>") +
-      "<h5>그룹</h5><ol>" + LAB.groups.filter(g => LAB.inGroup(g.id).length).map(g => "<li data-g='" + g.id + "' style='--gc:" + g.color + "'><span><b>" + g.name + "</b> — " + g.one + "</span></li>").join("") + "</ol>";
+      "<h5>그룹</h5><ol>" + LAB.groups.filter(g => LAB.inGroup(g.id).length).map(g => "<li data-g='" + g.id + "' style='--gc:" + g.color + "'><span><b>" + g.name + "</b> — " + g.one + "</span></li>").join("") + "</ol>" +
+      "<h5>만든 사람 · " + AUTHOR.name + "</h5><div class='chips'>" + AUTHOR.links.map(([k, v, h]) => h ? "<a class='chip' href='" + h + "' target='_blank' rel='noopener'>" + k + "</a>" : "<span class='chip'>" + k + " " + v + "</span>").join("") + "</div>";
     return;
   }
   if (sel.m) {

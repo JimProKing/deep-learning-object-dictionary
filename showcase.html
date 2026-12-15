@@ -107,13 +107,14 @@ footer { padding: 50px 6vw 70px; text-align: center; color: var(--ink2); font-si
 </div>
 <div class="gnav" id="gnav"></div>
 <div id="body"></div>
-<footer>교재 · 『케라스 창시자에게 배우는 딥러닝 개정 3판』 &nbsp;|&nbsp; <a href="mindmap.html">마인드맵</a> · <a href="lab.html">실습설명서</a></footer>
+<div id="who"></div>
 <div class="lb" id="lb"><button class="x" data-a="x">×</button><button class="pv" data-a="-1">‹</button><img alt=""><div class="cap"></div><button class="nx" data-a="1">›</button></div>
 
 <script src="assets/core.js"></script>
 <script src="assets/load.js"></script>
 <script>
 document.getElementById("top").innerHTML = topbar("showcase.html");
+document.getElementById("who").innerHTML = siteFooter();
 const $ = s => document.querySelector(s);
 const shots = [];   // 라이트박스 순서
 $("#stats").innerHTML = [[LAB.noteCount(), "손필기"], [LAB.objs.length, "객체"], [LAB.modCount(), "개념 모듈"]].map(([n, t]) => "<div><b><u>" + n + "</u></b>" + t + "</div>").join("");
