@@ -156,7 +156,7 @@ const AUTHOR = {
       i: "<svg viewBox='0 0 24 24'><g fill='#ff5a2c'><circle cx='3.6' cy='3.6' r='3.1'/><circle cx='12' cy='3.6' r='3.1'/><circle cx='20.4' cy='3.6' r='3.1'/><circle cx='12' cy='12' r='3.1'/><circle cx='12' cy='20.4' r='3.1'/></g></svg>" },
     { k: "YouTube", v: "디지털서당", h: "https://www.youtube.com/@%EB%94%94%EC%A7%80%ED%84%B8%EC%84%9C%EB%8B%B9-666",
       i: "<svg viewBox='0 0 24 24'><rect x='0' y='3.5' width='24' height='17' rx='5' fill='#ff0000'/><path d='M9.7 8.3v7.4l6.4-3.7z' fill='#fff'/></svg>" },
-    { k: "Email", v: "caramel2516@naver.com", h: "mailto:caramel2516@naver.com",
+    { k: "Email", v: "caramel2516@naver.com", h: "", copy: "caramel2516@naver.com",
       i: "<svg viewBox='0 0 24 24'><rect x='1' y='1' width='22' height='22' rx='5' fill='#03c75a'/><path d='M14.2 12.4 9.7 6H6v12h3.8v-6.4l4.5 6.4H18V6h-3.8z' fill='#fff'/></svg>" },
     { k: "KakaoTalk", v: "caramel112", h: "", copy: "caramel112",
       i: "<svg viewBox='0 0 24 24'><rect x='1' y='1' width='22' height='22' rx='5' fill='#fee500'/><path d='M12 5.6c-3.9 0-7 2.45-7 5.5 0 1.95 1.3 3.66 3.25 4.63l-.7 2.6c-.06.23.2.42.4.28l3.1-2.06c.31.03.63.05.95.05 3.9 0 7-2.46 7-5.5s-3.1-5.5-7-5.5z' fill='#191919'/></svg>" },
@@ -165,17 +165,20 @@ const AUTHOR = {
 function siteFooter() {
   return "<footer class='who'><small>만든 사람 · " + AUTHOR.name + "</small><p>" + AUTHOR.say + "</p></footer>";
 }
-function dockHTML() {
-  return "<div class='dock' id='dock'>" + AUTHOR.links.map(l =>
-    (l.h ? "<a href='" + l.h + "'" + (l.h.startsWith("http") ? " target='_blank' rel='noopener'" : "") : "<button type='button' data-copy='" + l.copy + "'") +
-    " aria-label='" + l.k + " " + esc(l.v) + "' data-tip='" + l.k + " · " + esc(l.v) + (l.copy ? " (누르면 복사)" : "") + "'>" + l.i + (l.h ? "</a>" : "</button>")).join("") + "</div>";
+function dockHTML() {   // 윗줄: 누르면 이동하는 곳 · 아랫줄: 누르면 복사되는 연락처
+  const go = AUTHOR.links.filter(l => l.h), cp = AUTHOR.links.filter(l => !l.h);
+  return "<div class='dock' id='dock'><div class='dock-go'>" + go.map(l =>
+      "<a href='" + l.h + "' target='_blank' rel='noopener' aria-label='" + l.k + " " + esc(l.v) + "' data-tip='" + l.k + " · " + esc(l.v) + "'>" + l.i + "</a>").join("") +
+    "</div><div class='dock-cp'>" + cp.map(l =>
+      "<button type='button' data-copy='" + l.copy + "' aria-label='" + l.k + " " + l.copy + " 복사' data-tip='누르면 복사'>" + l.i + "<span>" + esc(l.v) + "</span></button>").join("") +
+    "</div></div>";
 }
 document.addEventListener("DOMContentLoaded", () => {
   document.body.insertAdjacentHTML("beforeend", dockHTML());
   document.getElementById("dock").addEventListener("click", e => {
     const b = e.target.closest("[data-copy]");
     if (!b) return;
-    const done = () => { const t = b.dataset.tip; b.dataset.tip = b.dataset.copy + " 복사됨"; b.classList.add("show"); setTimeout(() => { b.dataset.tip = t; b.classList.remove("show"); }, 1500); };
+    const done = () => { b.dataset.tip = "복사됨"; b.classList.add("show"); setTimeout(() => { b.dataset.tip = "누르면 복사"; b.classList.remove("show"); }, 1500); };
     navigator.clipboard ? navigator.clipboard.writeText(b.dataset.copy).then(done, done) : done();
   });
 });

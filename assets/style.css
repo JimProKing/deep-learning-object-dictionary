@@ -82,16 +82,23 @@ pre .c { color: #8a8f9c; } pre .s { color: #2c8a5c; } pre .n { color: #c2571a; }
 }
 
 /* ---- 만든 사람: 맨 아래 문구 + 어디서나 떠 있는 연락처 ---- */
-.who { background: var(--ink); color: var(--paper); text-align: center; padding: 34px 20px 78px; margin-top: 60px; }
+.who { background: var(--ink); color: var(--paper); text-align: center; padding: 34px 20px 112px; margin-top: 60px; }
 .who small { display: block; font: 700 11.5px var(--mono); letter-spacing: .1em; color: var(--orange); margin-bottom: 8px; }
 .who p { margin: 0; font-size: 15px; line-height: 1.75; color: #d5d9e4; }
-.dock { position: fixed; left: var(--dock-x, 50%); bottom: 14px; transform: translateX(-50%); z-index: 40; display: flex; gap: 4px; padding: 5px 8px;
-  background: var(--ink); border: 1.5px solid #46506a; border-radius: 999px; box-shadow: 0 6px 18px rgba(20, 24, 34, .28); }
-.dock a, .dock button { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 0; background: none; padding: 0; color: #fff; }
+.dock { position: fixed; left: var(--dock-x, 50%); bottom: 14px; transform: translateX(-50%); z-index: 40; width: max-content;
+  background: var(--ink); border: 1.5px solid #46506a; border-radius: 16px; box-shadow: 0 6px 18px rgba(20, 24, 34, .28); }
+.dock-go, .dock-cp { display: flex; justify-content: center; align-items: center; gap: 4px; padding: 5px 8px; }
+.dock-cp { border-top: 1px solid #3a4560; gap: 2px; padding: 4px 6px 5px; }
+.dock a, .dock button { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; height: 30px; min-width: 30px; border-radius: 999px; border: 0; background: none; padding: 0; color: #fff; }
+.dock-go a { width: 44px; }
+.dock button { padding: 0 9px 0 7px; height: 26px; cursor: copy; }
+.dock button span { font: 500 11.5px var(--mono); color: #c3cadb; letter-spacing: .01em; }
 .dock a:hover, .dock button:hover { background: #33405c; }
-.dock svg { width: 19px; height: 19px; display: block; }
-.dock [data-tip]::after { content: attr(data-tip); position: absolute; bottom: 42px; left: 50%; transform: translateX(-50%); white-space: nowrap; pointer-events: none;
-  background: var(--ink); color: var(--paper); font: 600 12.5px var(--sans); padding: 5px 11px; border-radius: 8px; border: 1px solid #46506a; opacity: 0; transition: opacity .12s; }
+.dock button:hover span { color: #fff; }
+.dock svg { width: 19px; height: 19px; display: block; flex: none; }
+.dock button svg { width: 15px; height: 15px; }
+.dock [data-tip]::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 9px); left: 50%; transform: translateX(-50%); white-space: nowrap; pointer-events: none;
+  background: var(--paper); color: var(--ink); font: 700 12px var(--sans); padding: 4px 10px; border-radius: 8px; box-shadow: 0 3px 10px rgba(0,0,0,.25); opacity: 0; transition: opacity .12s; }
 .dock [data-tip]:hover::after, .dock .show::after { opacity: 1; }
 body.focus .dock { display: none; }
 
