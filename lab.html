@@ -75,7 +75,9 @@ body.focus .fbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0;
 .fbar b { font-size: 15px; }
 .fbar kbd { font: 600 12px var(--mono); border: 1px solid var(--ink2); border-radius: 4px; padding: 1px 6px; background: #fff; }
 body.focus .tools, body.focus .who { display: none; }
-.who { margin-top: 0; position: relative; z-index: 21; }
+.who { margin-top: 0; position: relative; z-index: 21; text-align: right; padding-right: 168px; }
+body { --dock-x: calc(100vw - 264px); }
+@media (max-width: 900px) { body { --dock-x: 50%; } .who { text-align: center; padding-right: 20px; } .dock { bottom: 70px; } }
 @media (max-width: 900px) {
   .wrap { grid-template-columns: 1fr; }
   aside { position: static; height: auto; max-height: 42vh; border-right: 0; border-bottom: 1.5px solid var(--line); }

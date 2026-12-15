@@ -81,19 +81,19 @@ pre .c { color: #8a8f9c; } pre .s { color: #2c8a5c; } pre .n { color: #c2571a; }
   .mod .ex { font-size: 13.5px; }
 }
 
-/* ---- 만든 사람 ---- */
-.who { background: var(--ink); color: var(--paper); padding: 44px 6vw 50px; margin-top: 60px; }
-.who-in { max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 30px 50px; align-items: start; }
-.who-t small { display: block; font: 700 12px var(--mono); letter-spacing: .1em; color: var(--orange); margin-bottom: 4px; }
-.who-t b { font-size: 30px; letter-spacing: -.03em; background: linear-gradient(transparent 60%, rgba(255,207,135,.35) 60%); }
-.who-t p { margin: 12px 0 0; font-size: 14.5px; color: #b9c0d0; max-width: 380px; }
-.who-t p a { color: var(--mint); }
-.who-l { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
-.who-l a, .who-l span { display: block; text-decoration: none; border: 1.5px solid #46506a; border-radius: 12px; padding: 9px 14px 10px; font-size: 15px; font-weight: 600; color: var(--paper); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.who-l a:hover { background: var(--paper); color: var(--ink); border-color: var(--paper); }
-.who-l small { display: block; font: 600 11px var(--mono); letter-spacing: .06em; color: #8f98ad; margin-bottom: 1px; }
-.who-l a:hover small { color: var(--ink2); }
-@media (max-width: 760px) { .who-in { grid-template-columns: 1fr; } }
+/* ---- 만든 사람: 맨 아래 문구 + 어디서나 떠 있는 연락처 ---- */
+.who { background: var(--ink); color: var(--paper); text-align: center; padding: 34px 20px 78px; margin-top: 60px; }
+.who small { display: block; font: 700 11.5px var(--mono); letter-spacing: .1em; color: var(--orange); margin-bottom: 8px; }
+.who p { margin: 0; font-size: 15px; line-height: 1.75; color: #d5d9e4; }
+.dock { position: fixed; left: var(--dock-x, 50%); bottom: 14px; transform: translateX(-50%); z-index: 40; display: flex; gap: 4px; padding: 5px 8px;
+  background: var(--ink); border: 1.5px solid #46506a; border-radius: 999px; box-shadow: 0 6px 18px rgba(20, 24, 34, .28); }
+.dock a, .dock button { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 0; background: none; padding: 0; color: #fff; }
+.dock a:hover, .dock button:hover { background: #33405c; }
+.dock svg { width: 19px; height: 19px; display: block; }
+.dock [data-tip]::after { content: attr(data-tip); position: absolute; bottom: 42px; left: 50%; transform: translateX(-50%); white-space: nowrap; pointer-events: none;
+  background: var(--ink); color: var(--paper); font: 600 12.5px var(--sans); padding: 5px 11px; border-radius: 8px; border: 1px solid #46506a; opacity: 0; transition: opacity .12s; }
+.dock [data-tip]:hover::after, .dock .show::after { opacity: 1; }
+body.focus .dock { display: none; }
 
 .chip { display: inline-flex; align-items: center; gap: 6px; border: 1.5px solid var(--ink); background: #fff; border-radius: 999px; padding: 2px 11px; font-size: 13.5px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .chip:hover { background: var(--yellow); }

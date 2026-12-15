@@ -145,26 +145,40 @@ function modHTML(m, o) {
     "</article>";
 }
 
-/* 만든 사람. 화면 아래에 들어간다 */
+/* 만든 사람. 연락처는 어느 화면에서나 아래에 떠 있고, 문구는 맨 아래에 있다 */
 const AUTHOR = {
   name: "JimProKing",
+  say: "겸손하고 꾸준하게 공부해 나가겠습니다.<br>문의는 연락처로 부탁드립니다.",
   links: [
-    ["GitHub", "JimProKing", "https://github.com/JimProKing"],
-    ["이 레포", "deep-learning-object-dictionary", "https://github.com/JimProKing/deep-learning-object-dictionary"],
-    ["Blog", "디지털서당", "https://jimmy1592.tistory.com/"],
-    ["YouTube", "디지털서당", "https://www.youtube.com/@%EB%94%94%EC%A7%80%ED%84%B8%EC%84%9C%EB%8B%B9-666"],
-    ["Email", "caramel2516@naver.com", "mailto:caramel2516@naver.com"],
-    ["KakaoTalk", "caramel112", ""],
+    { k: "GitHub", v: "JimProKing", h: "https://github.com/JimProKing",
+      i: "<svg viewBox='0 0 16 16'><path fill='currentColor' d='M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z'/></svg>" },
+    { k: "Blog", v: "디지털서당 (티스토리)", h: "https://jimmy1592.tistory.com/",
+      i: "<svg viewBox='0 0 24 24'><g fill='#ff5a2c'><circle cx='3.6' cy='3.6' r='3.1'/><circle cx='12' cy='3.6' r='3.1'/><circle cx='20.4' cy='3.6' r='3.1'/><circle cx='12' cy='12' r='3.1'/><circle cx='12' cy='20.4' r='3.1'/></g></svg>" },
+    { k: "YouTube", v: "디지털서당", h: "https://www.youtube.com/@%EB%94%94%EC%A7%80%ED%84%B8%EC%84%9C%EB%8B%B9-666",
+      i: "<svg viewBox='0 0 24 24'><rect x='0' y='3.5' width='24' height='17' rx='5' fill='#ff0000'/><path d='M9.7 8.3v7.4l6.4-3.7z' fill='#fff'/></svg>" },
+    { k: "Email", v: "caramel2516@naver.com", h: "mailto:caramel2516@naver.com",
+      i: "<svg viewBox='0 0 24 24'><rect x='1' y='1' width='22' height='22' rx='5' fill='#03c75a'/><path d='M14.2 12.4 9.7 6H6v12h3.8v-6.4l4.5 6.4H18V6h-3.8z' fill='#fff'/></svg>" },
+    { k: "KakaoTalk", v: "caramel112", h: "", copy: "caramel112",
+      i: "<svg viewBox='0 0 24 24'><rect x='1' y='1' width='22' height='22' rx='5' fill='#fee500'/><path d='M12 5.6c-3.9 0-7 2.45-7 5.5 0 1.95 1.3 3.66 3.25 4.63l-.7 2.6c-.06.23.2.42.4.28l3.1-2.06c.31.03.63.05.95.05 3.9 0 7-2.46 7-5.5s-3.1-5.5-7-5.5z' fill='#191919'/></svg>" },
   ],
-  issues: "https://github.com/JimProKing/deep-learning-object-dictionary/issues",
 };
 function siteFooter() {
-  return "<footer class='who'><div class='who-in'><div class='who-t'><small>만든 사람</small><b>" + AUTHOR.name + "</b>" +
-    "<p>겸손하고 꾸준하게 공부해 나가겠습니다.<br>문의는 연락처로 부탁드립니다.</p></div>" +
-    "<div class='who-l'>" + AUTHOR.links.map(([k, v, h]) =>
-      (h ? "<a href='" + h + "'" + (h.startsWith("http") ? " target='_blank' rel='noopener'" : "") + ">" : "<span>") +
-      "<small>" + k + "</small>" + esc(v) + (h ? "</a>" : "</span>")).join("") + "</div></div></footer>";
+  return "<footer class='who'><small>만든 사람 · " + AUTHOR.name + "</small><p>" + AUTHOR.say + "</p></footer>";
 }
+function dockHTML() {
+  return "<div class='dock' id='dock'>" + AUTHOR.links.map(l =>
+    (l.h ? "<a href='" + l.h + "'" + (l.h.startsWith("http") ? " target='_blank' rel='noopener'" : "") : "<button type='button' data-copy='" + l.copy + "'") +
+    " aria-label='" + l.k + " " + esc(l.v) + "' data-tip='" + l.k + " · " + esc(l.v) + (l.copy ? " (누르면 복사)" : "") + "'>" + l.i + (l.h ? "</a>" : "</button>")).join("") + "</div>";
+}
+document.addEventListener("DOMContentLoaded", () => {
+  document.body.insertAdjacentHTML("beforeend", dockHTML());
+  document.getElementById("dock").addEventListener("click", e => {
+    const b = e.target.closest("[data-copy]");
+    if (!b) return;
+    const done = () => { const t = b.dataset.tip; b.dataset.tip = b.dataset.copy + " 복사됨"; b.classList.add("show"); setTimeout(() => { b.dataset.tip = t; b.classList.remove("show"); }, 1500); };
+    navigator.clipboard ? navigator.clipboard.writeText(b.dataset.copy).then(done, done) : done();
+  });
+});
 
 function topbar(cur) {
   const items = [["index.html", "처음"], ["showcase.html", "노트"], ["mindmap.html", "마인드맵"], ["lab.html", "실습설명서"]];
