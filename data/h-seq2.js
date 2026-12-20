@@ -1,9 +1,120 @@
 /* 그룹: 시퀀스 (2) — 어텐션 · 트랜스포머 · 언어 모델과 생성 · 사전 훈련 LLM 쓰기 */
 
+/* ---------- 이 파일 전용 그림 도우미 (인라인 SVG 문자열을 돌려주는 순수 함수. 이름은 h_ 로 시작) ---------- */
+const h_min = (svg, px) => svg.replace("<svg ", "<svg style='min-width:" + px + "px' ");   // 좁은 화면에서는 줄이지 않고 옆으로 민다
+const h_w = b => Math.max(tw(b.t, 14), b.s ? tw(b.s, 11.5) : 0) + (b.plain ? 8 : b.add ? 18 : 24);
+const h_txt = (x, y, t, o) => "<text x='" + r1(x) + "' y='" + r1(y) + "' text-anchor='" + ((o && o.anchor) || "middle") + "' font-size='" + ((o && o.px) || 11.5) + "'" +
+  (o && o.bold ? " font-weight='700'" : "") + (o && o.mono ? " style='font-family:var(--mono)'" : "") + " opacity='" + ((o && o.op) || .85) + "'>" + esc(t) + "</text>";
+function h_node(b, x, y, h) {   // 상자 하나. plain 이면 테두리 없는 글자(작은 글 s 는 아랫줄)
+  if (!b.plain) return figBox(x, y, b.w, h, b.t, b.s, b.hi, b);
+  return "<text x='" + r1(x + b.w / 2) + "' y='" + r1(y + h / 2 + (b.s ? -2 : 5)) + "' text-anchor='middle' font-size='14' font-weight='600' style='font-family:var(--mono)'>" + esc(b.t) + "</text>" +
+    (b.s ? h_txt(x + b.w / 2, y + h / 2 + 15, b.s) : "");
+}
+
+/* 가로 사슬: 상자 → 상자 → …  잔차(위로 건너뛰는 선) · 아래에서 들어오는 입력 · 되돌아가는 선 · 묶음 테두리를 그린다.
+   items: 문자열 또는 { t, s, hi, plain, dash, add(좁은 더하기 상자), u:"상자 아래 글", a:"들어오는 화살표 위 글", side:{t, s, hi}(아래에서 들어오는 상자) }
+   o: { skips:[[i, j]] i번의 출력이 j번으로 건너뛴다 · skipHi · back:{from, to, t, tie} · groups:[[i, j, "글"]] · gap · min } */
+function h_chain(items, o) {
+  o = o || {};
+  const it = items.map(x => typeof x === "string" ? { t: x } : Object.assign({}, x));
+  const skips = o.skips || [], groups = o.groups || [], bh = it.some(b => b.s) ? 50 : 40;
+  const T = groups.length ? (skips.length ? 52 : 32) : skips.length ? 30 : 6, cy = T + bh / 2, anyU = it.some(b => b.u);
+  let x = 6, s = "", right = 0;
+  it.forEach((b, i) => {
+    b.w = h_w(b);
+    if (i) { const g = Math.max(o.gap || 22, b.a ? tw(b.a, 11.5) + 14 : 0);
+      s += ARW(x + 3, cy, x + g - 3, cy) + (b.a ? h_txt(x + g / 2, cy - 8, b.a) : "");
+      b.gx = x + g / 2; x += g; }
+    b.x = x; b.cx = x + b.w / 2; x += b.w;
+  });
+  it.forEach(b => { s += h_node(b, b.x, T, bh);
+    if (b.u) { s += h_txt(b.cx, T + bh + 16, b.u, { mono: true, op: 1 }); right = Math.max(right, b.cx + tw(b.u, 11.5) / 2); } });
+  let bot = T + bh + (anyU ? 22 : 0);
+  skips.forEach(([i, j]) => { const col = o.skipHi ? "var(--gc)" : "currentColor", xs = it[i + 1].gx, ya = T - 14;
+    s += "<circle cx='" + r1(xs) + "' cy='" + cy + "' r='3' style='fill:" + col + "'/>" +
+      "<path d='M" + r1(xs) + " " + cy + "V" + ya + "H" + r1(it[j].cx) + "' fill='none' style='stroke:" + col + "' stroke-width='1.7'/>" + ARW(it[j].cx, ya, it[j].cx, T - 1, col); });
+  groups.forEach(([i, j, t]) => { const gx = it[i].x - 9, gw = it[j].x + it[j].w + 9 - gx, gy = T - (skips.length ? 30 : 10);
+    s += "<rect x='" + r1(gx) + "' y='" + gy + "' width='" + r1(gw) + "' height='" + (bot + 8 - gy) + "' rx='9' fill='none' style='stroke:var(--gc)' stroke-width='2' stroke-dasharray='6 4'/>" +
+      h_txt(gx + 2, gy - 7, t, { anchor: "start", px: 12.5, bold: true, op: 1 }); });
+  if (groups.length) bot += 10;
+  const sides = it.filter(b => b.side);
+  if (sides.length) { const sy = bot + 26, sh = sides.some(b => b.side.s) ? 46 : 38;
+    sides.forEach(b => { const d = Object.assign({}, b.side); d.w = h_w(d); const sx = Math.max(4, b.cx - d.w / 2);
+      s += h_node(d, sx, sy, sh) + ARW(b.cx, sy - 2, b.cx, bot + 2); right = Math.max(right, sx + d.w); });
+    bot = sy + sh; }
+  if (o.back) { const k = o.back, a = it[k.from], z = it[k.to], yb = bot + 18, col = k.tie ? "var(--gc)" : "currentColor";
+    s += "<path d='M" + r1(a.cx) + " " + (bot + 2) + "V" + yb + "H" + r1(z.cx) + (k.tie ? "V" + (bot + 2) : "") + "' fill='none' style='stroke:" + col + "' stroke-width='1.7'" + (k.tie ? " stroke-dasharray='5 4'" : "") + "/>" +
+      (k.tie ? "" : ARW(z.cx, yb, z.cx, bot + 2)) + h_txt((a.cx + z.cx) / 2, yb + 16, k.t, { px: 12, bold: true, op: 1 });
+    right = Math.max(right, (a.cx + z.cx) / 2 + tw(k.t, 12) / 2); bot = yb + 22; }
+  const svg = SVG(Math.ceil(Math.max(x, right) + 6), Math.ceil(bot + 6), s, o.alt || it.map(b => b.t).join(" → "));
+  return o.min ? h_min(svg, o.min) : svg;
+}
+
+/* 갈라졌다 모이는 그림: 입력 → 가운데 여러 길 → 합치는 곳 → 출력.
+   h_fan({ in:{t, s}, mids:[{t, s, hi, dash} 또는 {dots:"글"}], join:{t, s} 또는 {plus:true}, out:{t, s}, min }) */
+function h_fan(o) {
+  const L = Object.assign({}, o.in), J = Object.assign({}, o.join), R = Object.assign({ plain: true }, o.out), mids = o.mids.map(b => Object.assign({}, b));
+  L.w = h_w(L); R.w = h_w(R); J.w = J.plus ? 30 : h_w(J);
+  const mw = Math.max(...mids.map(b => b.dots ? 0 : h_w(b))), mh = 46, vg = 12, g = 46;
+  let y = 6; mids.forEach(b => { b.w = mw; b.h = b.dots ? 22 : mh; b.y = y; y += b.h + vg; });
+  const H = y - vg + 6, cy = H / 2, mx = 6 + L.w + g, jx = mx + mw + g;
+  let s = h_node(L, 6, cy - 25, 50);
+  mids.forEach(b => { const my = b.y + b.h / 2;
+    if (b.dots) { s += h_txt(mx + mw / 2, my + 5, b.dots, { px: 12.5, bold: true }); return; }
+    s += ARW(6 + L.w + 3, cy, mx - 3, my) + h_node(b, mx, b.y, b.h) + ARW(mx + mw + 3, my, jx - 3, cy); });
+  s += J.plus ? "<circle cx='" + (jx + 15) + "' cy='" + cy + "' r='14' fill='none' stroke='currentColor' stroke-width='1.5'/><text x='" + (jx + 15) + "' y='" + (cy + 6) + "' text-anchor='middle' font-size='18' font-weight='700'>+</text>"
+    : h_node(J, jx, cy - 25, 50);
+  s += ARW(jx + J.w + 3, cy, jx + J.w + 25, cy) + h_node(R, jx + J.w + 28, cy - 25, 50);
+  const svg = SVG(Math.ceil(jx + J.w + 28 + R.w + 6), Math.ceil(H), s, o.alt || L.t + " → " + mids.filter(b => !b.dots).map(b => b.t).join(" · ") + " → " + R.t);
+  return o.min ? h_min(svg, o.min) : svg;
+}
+
+/* 두 줄 흐름도: 윗줄 · 아랫줄을 각각 왼쪽에서 오른쪽으로 그리고, 윗줄 i번에서 아랫줄 j번으로 화살표를 내린다.
+   h_lanes(윗줄 항목들, 아랫줄 항목들, [i, j, "글"], { min }) */
+function h_lanes(top, bot, link, o) {
+  o = o || {};
+  const prep = a => a.map(x => { const b = typeof x === "string" ? { t: x } : Object.assign({}, x); b.w = h_w(b); return b; });
+  top = prep(top); bot = prep(bot);
+  top[0].w = bot[0].w = Math.max(top[0].w, bot[0].w);
+  const bh = 50, y1 = 6, y2 = y1 + bh + 46;
+  let s = "", W = 0;
+  [[top, y1], [bot, y2]].forEach(([l, y]) => { let x = 6;
+    l.forEach((b, i) => { if (i) { s += ARW(x + 3, y + bh / 2, x + 21, y + bh / 2); x += 24; }
+      b.cx = x + b.w / 2; s += h_node(b, x, y, bh); x += b.w; });
+    W = Math.max(W, x); });
+  const a = top[link[0]], z = bot[link[1]];
+  s += ARW(a.cx, y1 + bh + 2, z.cx, y2 - 2, "var(--gc)") + h_txt(Math.max(a.cx, z.cx) + 10, y1 + bh + 27, link[2], { anchor: "start", px: 12, bold: true, op: 1 });
+  W = Math.max(W, Math.max(a.cx, z.cx) + 10 + tw(link[2], 12));
+  const svg = SVG(Math.ceil(W + 6), y2 + bh + 6, s, o.alt || top.map(b => b.t).join(" → ") + " / " + bot.map(b => b.t).join(" → "));
+  return o.min ? h_min(svg, o.min) : svg;
+}
+
+/* 빈 격자: 표의 모양(줄 수 × 칸 수)만 보여 준다.
+   h_grid({ r:4, c:6, rl:"줄 이름", cl:"칸 이름", cap:"아래 글", fill:(i, j) => 0~1(그룹색 진하기), cell:20 }) */
+function h_grid(o) {
+  const c = o.cell || 20, lw = o.rl ? tw(o.rl, 12) + 12 : 4, T = o.cl ? 22 : 4, gw = o.c * c, gh = o.r * c;
+  const W = Math.max(lw + gw + 4, o.cap ? tw(o.cap, 12.5) + 8 : 0);
+  let s = "";
+  for (let i = 0; i < o.r; i++) for (let j = 0; j < o.c; j++) { const f = o.fill ? o.fill(i, j) : 0;
+    s += "<rect x='" + (lw + j * c) + "' y='" + (T + i * c) + "' width='" + c + "' height='" + c + "' style='fill:" + (f ? "var(--gc)" : "none") + ";fill-opacity:" + f + ";stroke:currentColor' stroke-width='1.2'/>"; }
+  if (o.cl) s += h_txt(lw + gw / 2, 14, o.cl, { px: 12, op: 1 });
+  if (o.rl) s += h_txt(lw - 7, T + gh / 2 + 4, o.rl, { anchor: "end", px: 12, op: 1 });
+  if (o.cap) s += h_txt(W / 2, T + gh + 18, o.cap, { px: 12.5, bold: true });
+  return SVG(Math.ceil(W), T + gh + (o.cap ? 26 : 4), s, o.cap || "격자 " + o.r + " × " + o.c);
+}
+
 LAB.add({
   id: "attention", g: "seq", name: "어텐션", en: "Attention",
   one: "단어마다 다른 단어를 '얼마나 볼지' 점수를 매겨, 그 비율로 섞는다.",
   needs: ["tensor-ops", "activation", "embedding"],
+  ctx: {
+    key: "어텐션은 ==트랜스포머 블록의 첫 부품==이다. `(batch, 길이, 차원)` 을 받아 단어끼리 섞고 같은 shape 로 내보낸다.",
+    fig: FLOW([{ t: "토큰 번호", plain: true }, { t: "임베딩 + 위치", a: "(batch, 길이)" },
+      { t: "어텐션", s: "단어끼리 섞는다", hi: true, a: "(batch, 길이, 256)" }, { t: "Dense 2개", s: "단어마다 따로 바꾼다", a: "(batch, 길이, 256)" },
+      { t: "다음 블록 또는 출력층", plain: true, a: "(batch, 길이, 256)" }], { dir: "v" }) +
+      "<p>어텐션 상자 안은 세 단계다. 가운데에서만 점수 표 (batch, 길이, 길이) 가 생겼다가 사라진다.</p>" +
+      FLOW([{ t: "① 점곱", s: "쿼리 · 키" }, { t: "② softmax", s: "줄마다 합 1", a: "점수 (batch, 길이, 길이)" }, { t: "③ 가중 평균", s: "밸류를 섞는다", a: "비율" }, { t: "출력", plain: true }]),
+  },
   mods: [
     {
       id: "score", t: "① 점수 = 점곱. 닮을수록 크다",
@@ -16,7 +127,7 @@ station = [1,  1]          # 지금 고칠 단어
 station · the      = 1×1 + 1×(-1)  →  0
 station · train    = 1×1 + 1×0     →  1
 station · station  = 1×1 + 1×1     →  2`,
-      fig: ROW(M([[1, -1], [1, 0], [1, 1]], { cap: "단어 3개 (3, 2)" }), "@", M([[1], [1]], { cap: "station (2,)", cls: "b" }), "=", M([[0], [1], [2]], { cap: "점수 (3,)", cls: "c" })),
+      fig: ROW(M([[1, -1], [1, 0], [1, 1]], { cap: "단어 3개 (3, 2)", hi: [[2, 0], [2, 1]] }), "@", M([1, 1], { cap: "station (2,)", cls: "b" }), "=", M([0, 1, 2], { cap: "점수 (3,)", cls: "c" })),
       code: [
         [String.raw`x = np.array([[1., -1.], [1., 0.], [1., 1.]])`, "the, train, station. 단어 3개 × 숫자 2개 → `(3, 2)`"],
         [String.raw`q = x[2]`, "2번 줄 = station → `[1. 1.]`"],
@@ -27,6 +138,8 @@ station · station  = 1×1 + 1×1     →  2`,
     {
       id: "softmax", t: "② softmax = 점수를 합이 1 인 비율로",
       key: "점수마다 `e^점수` 를 구해 ==전체 합으로 나눈다.== 큰 점수가 큰 몫을 가져간다.",
+      fig: ROW(BARS({ v: [0, 1, 2], labels: ["the", "train", "station"], cap: "점수", dec: 0, max: 2.6 }), "softmax →",
+        BARS({ v: [0.09, 0.24, 0.67], labels: ["the", "train", "station"], hi: [2], cap: "비율 · 합 1", max: 1 })),
       ex: `
 점수       [0,    1,    2   ]
 e^점수     [1,    2.72, 7.39]      # 합 = 11.11
@@ -44,6 +157,11 @@ station 은 the 9%, train 24%, 자기 자신 67% 를 본다`,
     {
       id: "weighted", t: "③ 그 비율대로 벡터를 섞는다 (가중 평균)",
       key: "단어 벡터에 ==비율을 곱해 전부 더한다.== 이것이 station 의 새 벡터다.",
+      fig: PLOT({ x: [0, 2], y: [-1.4, 1.4], w: 440, h: 260, xt: [0, 1, 2], yt: [-1, 0, 1], xl: "벡터의 0번 칸", yl: "1번 칸", alt: "세 단어 벡터와 섞인 새 벡터",
+        fns: [{ f: [[1, 1], [1, 0.63]], arrow: true }],
+        pts: [{ x: 1, y: -1, label: "the · 9%", hi: false }, { x: 1, y: 0, label: "train · 24%", hi: false }, { x: 1, y: 1, label: "station · 67%", hi: false },
+          { x: 1, y: 0.58, label: "새 station [1, 0.58]" }] }) +
+        "<p>새 벡터는 세 단어 사이에 놓인다. 비율이 큰 단어일수록 가깝다.</p>",
       ex: `
 0.09 × the      = 0.09 × [1, -1]  =  [0.09, -0.09]
 0.24 × train    = 0.24 × [1,  0]  =  [0.24,  0   ]
@@ -78,6 +196,9 @@ i 번 줄 = i 번 단어가 각 단어를 보는 정도      # 색칠 = station 
     {
       id: "qkv", t: "쿼리 · 키 · 밸류 = 찾는 것 · 색인 · 내용",
       key: "==쿼리와 키로 점수==를 매기고, 그 비율로 ==밸류를 섞는다.== 검색어 · 사진 태그 · 사진과 같다.",
+      fig: h_chain([{ t: "query", s: "[1, 1]" }, { t: "점곱", s: "점수 [0, 1, 2]", side: { t: "key", s: "색인 3개", hi: true } }, { t: "softmax", s: "[0.09, 0.24, 0.67]" },
+        { t: "가중 평균", s: "비율대로 섞는다", side: { t: "value", s: "내용 3개", hi: true } }, { t: "[7.6, 9.1]", plain: true }], { alt: "query 와 key 로 점수를 내고 그 비율로 value 를 섞는다" }) +
+        "<p>키는 점수를 매기는 데만, 밸류는 섞는 데만 들어간다.</p>",
       ex: `
 query          [1, 1]                         # 찾는 것
 key   (색인)   [1, -1]   [1, 0]    [1, 1]
@@ -113,9 +234,9 @@ W 가 바뀌면 점수가 바뀐다 = 볼 곳을 배운다
         [String.raw`    query = query_dense(query)`, "shape 는 그대로 `(b, t, dim)`, 값만 바뀐다"],
         [String.raw`    key = key_dense(key)`, ""],
         [String.raw`    value = value_dense(value)`, ""],
-        [String.raw`    scores = np.einsum("btd,bsd->bts", query, key)`, "① 쿼리 · 키"],
-        [String.raw`    scores = softmax(scores, axis=-1)`, "②"],
-        [String.raw`    outputs = np.einsum("bts,bsd->btd", scores, value)`, "③ 밸류를 섞는다"],
+        [String.raw`    scores = ops.einsum("btd,bsd->bts", query, key)`, "① 쿼리 · 키. 층의 출력은 백엔드 텐서라 `np` 대신 `ops` 를 쓴다"],
+        [String.raw`    scores = ops.softmax(scores, axis=-1)`, "②"],
+        [String.raw`    outputs = ops.einsum("bts,bsd->btd", scores, value)`, "③ 밸류를 섞는다"],
         [String.raw`    return output_dense(outputs)`, ""],
       ],
       trap: "소스코드의 `q_proj`, `k_proj`, `v_proj`, `out_proj` 가 이 Dense 4개다.",
@@ -123,6 +244,8 @@ W 가 바뀌면 점수가 바뀐다 = 볼 곳을 배운다
     {
       id: "scaled", t: "스케일드 = 점수를 √차원 으로 나눈다",
       key: "차원이 크면 점곱도 커져 softmax 가 ==한 단어에 몰린다.== `√d` 로 나눠 눌러 준다.",
+      fig: ROW(BARS({ v: [0.9997, 0.0003, 0], labels: ["0번", "1번", "2번"], hi: [0], cap: "그대로 · softmax([16, 8, 0])", dec: 4, bw: 58, max: 1 }), " ",
+        BARS({ v: [0.67, 0.24, 0.09], labels: ["0번", "1번", "2번"], hi: [0], cap: "÷ 8 · softmax([2, 1, 0])", bw: 58, max: 1 })),
       ex: `
 차원 d = 64   →  √64 = 8
 
@@ -139,6 +262,9 @@ W 가 바뀌면 점수가 바뀐다 = 볼 곳을 배운다
     {
       id: "multi-head", t: "멀티 헤드 = 차원을 나눠 여러 번 본 뒤 이어 붙인다",
       key: "헤드마다 ==작은 벡터로 따로 어텐션==하고 결과를 옆으로 붙인다. 256 차원 · 8 헤드면 헤드당 32.",
+      fig: h_fan({ in: { t: "x", s: "(b, 길이, 256)" },
+        mids: [{ t: "헤드 0", s: "Dense(32) → 어텐션" }, { t: "헤드 1", s: "Dense(32) → 어텐션" }, { dots: "⋮ 헤드 2~6" }, { t: "헤드 7", s: "Dense(32) → 어텐션" }],
+        join: { t: "이어 붙이기", s: "8 × 32" }, out: { t: "(b, 길이, 256)" }, min: 500 }),
       ex: `
 256 ÷ 8  →  32                       # key_dim
 
@@ -157,11 +283,19 @@ concatenate([1, 2], [3, 4])  →  [1, 2, 3, 4]`,
         [String.raw`    head_outputs.append(head_output)`, "`(b, t, 32)` 를 리스트에 모은다"],
         [String.raw`outputs = ops.concatenate(head_outputs, axis=-1)`, "마지막 축으로 붙인다 → `(b, t, 256)`"],
       ],
-      trap: "헤드가 늘어도 가중치 수는 거의 같다. 헤드당 차원이 그만큼 줄기 때문이다.",
+      use: [
+        ["원 논문(base)", "512 차원 · 8 헤드 → 헤드당 64"],
+        ["BERT-base", "768 차원 · 12 헤드 → 헤드당 64"],
+        ["책의 번역 모델", "256 차원 · 8 헤드 → `key_dim` 32", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter15_language-models-and-the-transformer.ipynb"],
+      ],
+      trap: "헤드를 늘려도 가중치 수는 그대로다. 헤드당 차원이 그만큼 줄기 때문이다.",
     },
     {
       id: "self-cross", t: "셀프 vs 크로스 = 쿼리와 키·밸류의 출처가 같은가",
       key: "==같은 문장==이면 셀프, ==다른 문장==이면 크로스. 출력 길이는 언제나 쿼리 쪽 길이다.",
+      fig: ROW(h_grid({ r: 6, c: 6, rl: "query 6단어", cl: "key 6단어", cap: "셀프 · 점수 (6, 6)", fill: () => .16 }), " ",
+        h_grid({ r: 4, c: 6, rl: "query 4단어", cl: "key 6단어", cap: "크로스 · 점수 (4, 6)", fill: () => .16 })) +
+        "<p>줄 수는 쿼리의 길이, 칸 수는 키의 길이다. 출력은 줄마다 하나씩 나온다.</p>",
       ex: `
 셀프     query = key = value = 영어 문장 (b, 6, 256)
          점수 (b, 6, 6)   →  출력 (b, 6, 256)
@@ -175,7 +309,12 @@ concatenate([1, 2], [3, 4])  →  [1, 2, 3, 4]`,
     query=x, key=source, value=source
 )`, "쿼리는 `x`(만드는 문장), 키·밸류는 `source`(인코더 출력) → 크로스"],
       ],
-      trap: "크로스에서 두 문장의 길이는 달라도 되지만, 마지막 차원(256)은 같아야 점곱이 된다.",
+      use: [
+        ["인코더 블록", "셀프만 쓴다. 소스 문장이 자기 안에서 문맥을 섞는다"],
+        ["번역 디코더 블록", "셀프 다음에 크로스. `key` · `value` 에 인코더 출력을 준다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter15_language-models-and-the-transformer.ipynb"],
+        ["GPT 류 블록", "크로스가 없다. 프롬프트도 같은 줄에 두고 셀프로만 본다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter16_text-generation.ipynb"],
+      ],
+      trap: "크로스에서 두 문장은 길이가 달라도 되고, 층 안의 Dense 가 `key_dim` 으로 맞추므로 마지막 차원이 달라도 된다.",
     },
     {
       id: "causal-mask", t: "인과 마스크 = 미래 단어의 점수를 -∞ 로",
@@ -188,11 +327,20 @@ concatenate([1, 2], [3, 4])  →  [1, 2, 3, 4]`,
     query=x, key=x, value=x, use_causal_mask=True
 )`, "아래 삼각형만 남기는 마스크를 층이 알아서 만든다"],
       ],
+      use: [
+        ["GPT 류 블록", "모든 셀프 어텐션에 `use_causal_mask=True`", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter16_text-generation.ipynb"],
+        ["번역 디코더", "셀프 어텐션에만 건다. 크로스 어텐션은 소스 문장 전체를 본다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter15_language-models-and-the-transformer.ipynb"],
+        ["BERT 류 인코더", "걸지 않는다. 왼쪽과 오른쪽 문맥을 다 본다"],
+        ["직접 만들 때", "`i >= j` 인 칸만 1 인 아래 삼각 행렬을 `attention_mask` 로 준다", "https://github.com/keras-team/keras-io/blob/master/examples/nlp/neural_machine_translation_with_transformer.py"],
+      ],
       trap: "마스크는 점수에 곱하는 게 아니다. 0 을 곱하면 softmax 에서 e^0 = 1 로 살아난다.",
     },
     {
       id: "padding-mask", t: "패딩 마스크 = 빈칸(0)은 보지 않는다",
       key: "길이를 맞추려 채운 ==0 번 토큰의 열==을 가린다. 어느 단어도 패딩을 보지 않는다.",
+      fig: ROW(M([[5, 8, 0, 0]], { cap: "토큰 번호 (1, 4)" }), "!= 0 →", M([[1, 1, 0, 0]], { cap: "마스크 · 1 = 본다", cls: "b" }), " ",
+        M([[2, 1, "-∞", "-∞"], [1, 2, "-∞", "-∞"], [0, 1, "-∞", "-∞"], [1, 0, "-∞", "-∞"]], { cap: "가린 점수 (4, 4) · 열이 통째로", cls: "c",
+          hi: [[0, 2], [0, 3], [1, 2], [1, 3], [2, 2], [2, 3], [3, 2], [3, 3]] })),
       ex: `
 토큰 번호      [[5, 8, 0, 0]]              (1, 4)
 source != 0    [[True, True, False, False]]  (1, 4)
@@ -206,7 +354,7 @@ source != 0    [[True, True, False, False]]  (1, 4)
     query=x, key=x, value=x, attention_mask=mask
 )`, "점수 `(batch, 길이, 길이)` 의 모든 줄에 같은 마스크가 복사된다"],
       ],
-      trap: "가리는 건 열(보이는 쪽)이다. 패딩 자리의 출력 자체는 손실의 `sample_weights` 로 따로 뺀다.",
+      trap: "가리는 건 열(보이는 쪽)이다. 패딩 자리의 출력 자체는 `sample_weight` 로 손실에서 따로 뺀다.",
     },
     {
       id: "mha-layer", t: "layers.MultiHeadAttention = 위 전부를 한 층으로",
@@ -227,6 +375,11 @@ value (b, 6, 256)                 # 섞을 내용
         [String.raw`x = attn(query=x, key=x, value=x, attention_mask=mask)`, "`attention_mask`: True 인 칸만 본다 `(b, t, s)` 또는 `(b, 1, s)`"],
         [String.raw`x = attn(query=x, key=x, value=x, use_causal_mask=True)`, "미래를 가린다"],
       ],
+      use: [
+        ["책의 블록", "인코더에 1개, 번역 디코더에 2개(셀프 · 크로스)", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter15_language-models-and-the-transformer.ipynb"],
+        ["keras-io 번역 예제", "`key_dim=embed_dim` 으로 헤드당 차원을 줄이지 않고 쓴다", "https://github.com/keras-team/keras-io/blob/master/examples/nlp/neural_machine_translation_with_transformer.py"],
+        ["비율 꺼내 보기", "`return_attention_scores=True` → `(batch, 헤드, t, s)` 도 돌려준다"],
+      ],
       trap: "`key_dim` 은 전체 차원이 아니라 헤드당 차원이다. 그래서 `hidden_dim // num_heads` 를 넘긴다.",
     },
   ],
@@ -236,10 +389,18 @@ LAB.add({
   id: "transformer", g: "seq", name: "트랜스포머", en: "Transformer",
   one: "어텐션 + Dense 를 잔차·정규화로 묶은 블록. 이 블록을 쌓은 것이 GPT 다.",
   needs: ["attention", "dense", "embedding", "model"],
+  ctx: {
+    key: "임베딩을 거친 시퀀스가 ==트랜스포머 블록을 N번 지나며 같은 shape==로 문맥을 쌓는다. 번역 모델은 인코더와 디코더 두 줄을 크로스 어텐션으로 잇는다.",
+    fig: h_chain([{ t: "토큰 번호", plain: true, u: "(batch, 길이)" }, { t: "임베딩 + 위치", u: "(batch, 길이, 256)" },
+      { t: "트랜스포머 블록 × N", s: "shape 불변", hi: true, u: "(batch, 길이, 256)" }, { t: "Dense(사전)", u: "(batch, 길이, 사전)" }], { min: 520 }),
+  },
   mods: [
     {
       id: "block", t: "인코더 블록 = 어텐션 → Dense 2개. shape 는 내내 같다",
       key: "==(batch, 길이, 차원)== 이 들어가 그대로 나온다. 그래서 같은 블록을 몇 개든 쌓을 수 있다.",
+      fig: FLOW([{ t: "입력", plain: true }, { t: "셀프 어텐션", s: "단어끼리 섞기", a: "(64, 20, 256)" }, { t: "+ 잔차 · 정규화", a: "(64, 20, 256)" },
+        { t: "Dense(2056, relu)", s: "잠깐 넓어진다", hi: true, a: "(64, 20, 256)" }, { t: "Dense(256)", a: "(64, 20, 2056)" },
+        { t: "+ 잔차 · 정규화", a: "(64, 20, 256)" }, { t: "출력", plain: true, a: "(64, 20, 256)" }], { dir: "v", alt: "인코더 블록 내부의 shape 흐름: 가운데 Dense 에서만 2056 으로 넓어졌다 256 으로 돌아온다" }),
       ex: `
 입력                      (64, 20, 256)
  셀프 어텐션            →  (64, 20, 256)
@@ -255,11 +416,17 @@ LAB.add({
     hidden_dim, intermediate_dim, num_heads
 )(source=x, source_mask=source != 0)`, "층을 만들고 `(...)(...)` 로 바로 부른다 → `(batch, 길이, 256)`"],
       ],
+      use: [
+        ["책의 번역 모델", "`hidden_dim=256, intermediate_dim=2056, num_heads=8` 로 인코더를 구성한다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter15_language-models-and-the-transformer.ipynb"],
+        ["keras-io 텍스트 분류", "`TransformerBlock` 한 층 뒤에 평균 풀링과 `Dense` 로 IMDB 리뷰를 분류한다", "https://github.com/keras-team/keras-io/blob/master/examples/nlp/text_classification_with_transformer.py"],
+      ],
       trap: "어텐션은 단어끼리 섞고, Dense 는 단어 하나하나를 따로 바꾼다.",
     },
     {
       id: "residual", t: "잔차 = 들어온 값을 다시 더한다",
       key: "층의 출력에 ==층에 넣기 전 값==을 더한다. 층은 '고칠 만큼'만 내면 된다.",
+      fig: h_chain([{ t: "x", s: "[1.0, 2.0]", plain: true }, { t: "어텐션", s: "[0.1, −0.3]" }, { t: "+", add: true, hi: true }, { t: "출력", s: "[1.1, 1.7]", plain: true }],
+        { skips: [[0, 2]], skipHi: true, alt: "들어온 값 [1.0, 2.0] 이 어텐션을 건너뛰어 출력 [0.1, −0.3] 과 더해져 [1.1, 1.7] 이 된다" }),
       ex: `
 들어온 값         [1.0,  2.0]
 어텐션의 출력     [0.1, -0.3]
@@ -276,8 +443,8 @@ shape 가 같아야 더할 수 있다 → 블록 안의 폭이 256 으로 고정
     },
     {
       id: "layernorm", t: "LayerNormalization = 토큰 하나 안에서 평균 0",
-      key: "LayerNorm 은 ==가로(샘플 하나 안)==로, BatchNorm 은 ==세로(배치 방향)==로 평균을 낸다.",
-      fig: ROW(M([[1, 3], [5, 7]], { cap: "x · 줄 = 샘플" }), "LayerNorm →", M([[-1, 1], [-1, 1]], { cap: "줄마다 평균 0", cls: "b" }), " ", "BatchNorm →", M([[-1, -1], [1, 1]], { cap: "열마다 평균 0", cls: "c" })),
+      key: "LayerNorm 은 ==가로(토큰 하나 안)==로, BatchNorm 은 ==세로(배치 방향)==로 평균을 낸다. 3겹 `(batch, 길이, 256)` 에서는 토큰마다 256칸 안에서 낸다.",
+      fig: ROW(M([[1, 3], [5, 7]], { cap: "x · 줄 = 토큰(샘플)" }), "LayerNorm →", M([[-1, 1], [-1, 1]], { cap: "줄마다 평균 0", cls: "b" }), " ", "BatchNorm →", M([[-1, -1], [1, 1]], { cap: "열마다 평균 0", cls: "c" })),
       ex: `
 LayerNorm  0번 줄 [1, 3]: 평균 2, 표준편차 1  →  [-1, 1]
 BatchNorm  0번 열 [1, 5]: 평균 3, 표준편차 2  →  [-1, 1]`,
@@ -299,7 +466,7 @@ TransformerEncoder(hidden_dim=256, intermediate_dim=2056, num_heads=8)
 key_dim = 256 // 8  →  32
 부품: 어텐션 1 · 정규화 2 · Dense 2`,
       code: [
-        [String.raw`class TransformerEncoder(keras.Layer):`, "`keras.Layer` 를 물려받은 나만의 층"],
+        [String.raw`class TransformerEncoder(keras.Layer):`, "`keras.Layer` 를 물려받아 직접 만든 층"],
         [String.raw`    def __init__(self, hidden_dim, intermediate_dim, num_heads):`, "층을 만들 때 한 번 실행"],
         [String.raw`        super().__init__()`, "부모(`keras.Layer`)의 준비를 먼저"],
         [String.raw`        key_dim = hidden_dim // num_heads`, "헤드당 차원 → `32`"],
@@ -316,6 +483,8 @@ key_dim = 256 // 8  →  32
     {
       id: "encoder-call", t: "TransformerEncoder.call = 같은 3줄이 두 번",
       key: "==층 → 잔차 더하기 → 정규화== 를 어텐션에 한 번, Dense 에 한 번 한다.",
+      fig: h_chain([{ t: "source", plain: true }, { t: "어텐션" }, { t: "+", add: true }, { t: "정규화" }, { t: "Dense × 2" }, { t: "+", add: true }, { t: "정규화" }],
+        { skips: [[0, 2], [3, 5]], groups: [[1, 3, "① 어텐션 묶음"], [4, 6, "② Dense 묶음"]], min: 520, alt: "어텐션 → 잔차 → 정규화와 Dense 2개 → 잔차 → 정규화, 같은 세 단계가 두 번 이어진다" }),
       ex: `
 x (64, 20, 256)
  ├ 어텐션 ─ + residual ─ 정규화      →  (64, 20, 256)
@@ -340,6 +509,8 @@ x (64, 20, 256)
     {
       id: "position", t: "위치 임베딩 = 자리 번호도 벡터로 바꿔 더한다",
       key: "어텐션은 ==단어 순서를 모른다==(가중 평균은 순서를 바꿔도 같다). 그래서 자리 번호의 벡터를 더한다.",
+      fig: ROW(M([1, 2], { cap: "토큰 벡터" }), "+", M([0.1, 0], { cap: "0번 자리", cls: "b" }), "=", M([1.1, 2], { cap: "0번의 단어", cls: "c" }),
+        "  ", M([1, 2], { cap: "같은 토큰" }), "+", M([0, 0.1], { cap: "1번 자리", cls: "d" }), "=", M([1, 2.1], { cap: "1번의 단어", cls: "c" })),
       ex: `
 토큰 번호   [[7, 3, 9]]      →  토큰 벡터  (1, 3, 256)
 자리 번호   [[0, 1, 2]]      →  자리 벡터  (1, 3, 256)
@@ -361,11 +532,19 @@ x (64, 20, 256)
         [String.raw`        embedded_positions = self.position_embeddings(positions)`, "→ `(batch, 길이, 256)`"],
         [String.raw`        return embedded_tokens + embedded_positions`, "같은 자리끼리 더한다"],
       ],
+      use: [
+        ["학습 위치 임베딩", "책과 BERT · GPT-2 는 자리 번호마다 벡터를 표로 두고 함께 훈련한다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter15_language-models-and-the-transformer.ipynb"],
+        ["회전 위치 (RoPE)", "Gemma · Llama 같은 최신 LLM 은 더하지 않고 쿼리·키 벡터를 자리만큼 회전한다"],
+      ],
       trap: "붙이는(concat) 게 아니라 더한다. 차원은 256 그대로다.",
     },
     {
       id: "decoder", t: "디코더 블록 = 인과 셀프 → 크로스 → Dense",
       key: "인코더 블록과 두 가지가 다르다: 셀프 어텐션이 ==미래를 가리고==, 가운데에 ==크로스 어텐션==이 낀다.",
+      fig: h_chain([{ t: "target", plain: true }, { t: "인과 셀프", s: "미래 가림", hi: true }, { t: "+", add: true },
+        { t: "크로스", s: "소스 참조", hi: true, side: { t: "인코더 출력", s: "key · value" } }, { t: "+", add: true }, { t: "Dense × 2" }, { t: "+", add: true }],
+        { skips: [[0, 2], [2, 4], [4, 6]], min: 500, alt: "디코더 블록: 인과 셀프 어텐션, 인코더 출력을 받는 크로스 어텐션, Dense 2개 (각각 잔차 연결)" }) +
+        "<p>각 + 뒤에 LayerNormalization 이 이어진다.</p>",
       ex: `
 target (b, 4, 256)                source = 인코더 출력 (b, 6, 256)
  인과 셀프 어텐션   + 잔차, 정규화  →  (b, 4, 256)
@@ -382,7 +561,7 @@ target (b, 4, 256)                source = 인코더 출력 (b, 6, 256)
         [String.raw`    mask = source_mask[:, None, :]`, "소스 문장의 패딩 마스크"],
         [String.raw`    x = self.cross_attention(
         query=x, key=source, value=source, attention_mask=mask
-    )`, "쿼리는 나, 키·밸류는 소스 문장"],
+    )`, "쿼리는 만드는 문장, 키·밸류는 소스 문장"],
         [String.raw`    x = x + residual`, ""],
         [String.raw`    x = self.cross_attention_layernorm(x)`, "이 뒤 Dense 2개 부분은 인코더와 같다"],
       ],
@@ -391,6 +570,9 @@ target (b, 4, 256)                source = 인코더 출력 (b, 6, 256)
     {
       id: "enc-dec", t: "인코더-디코더 = 번역. 디코더 입력은 한 칸 밀린 정답",
       key: "인코더가 영어를 읽고, 디코더가 ==지금까지의 스페인어 + 인코더 출력==으로 다음 단어를 낸다.",
+      fig: h_lanes([{ t: "영어", plain: true }, { t: "임베딩 + 위치" }, { t: "인코더 블록", hi: true }],
+        [{ t: "spa[:, :-1]", s: "[start] estoy bien", plain: true }, { t: "임베딩 + 위치" }, { t: "디코더 블록", hi: true }, { t: "Dense(사전)", s: "↔ spa[:, 1:]" }],
+        [2, 2, "크로스 어텐션"], { min: 520, alt: "영어 인코더 출력이 크로스 어텐션으로 스페인어 디코더에 들어가 다음 단어를 예측한다" }),
       ex: `
 spa  = [start] estoy bien [end]      →  번호 [[2, 15, 8, 3]]
 
@@ -410,6 +592,10 @@ spa  = [start] estoy bien [end]      →  번호 [[2, 15, 8, 3]]
         [String.raw`target_predictions = layers.Dense(vocab_size, activation="softmax")(x)`, "→ `(batch, 길이, 사전 크기)` 자리마다 다음 단어 확률"],
         [String.raw`transformer = keras.Model([source, target], target_predictions)`, "입력이 2개인 모델"],
       ],
+      use: [
+        ["책의 영→스 번역", "인코더 1개 · 디코더 1개로 영어 문장을 스페인어로 번역한다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter15_language-models-and-the-transformer.ipynb"],
+        ["keras-io 번역 예제", "같은 인코더-디코더 구조와 한 칸 밀린 정답으로 훈련한다", "https://github.com/keras-team/keras-io/blob/master/examples/nlp/neural_machine_translation_with_transformer.py"],
+      ],
       trap: "쓸 때는 정답이 없다. `[start]` 만 넣고, 나온 단어를 붙여 다시 넣기를 `[end]` 까지 반복한다.",
     },
     {
@@ -428,6 +614,10 @@ spa  = [start] estoy bien [end]      →  번호 [[2, 15, 8, 3]]
         [String.raw`    x = x + residual`, ""],
         [String.raw`    x = self.self_attention_layernorm(x)`, "이 뒤는 Dense 2개 · 잔차 · 정규화"],
       ],
+      use: [
+        ["인코더 계열", "BERT · RoBERTa. 분류 · 검색 임베딩처럼 문장 전체를 읽을 때 쓴다"],
+        ["디코더 계열", "GPT · Gemma · Llama. 앞 토큰을 이어 쓰며 답을 생성할 때 쓴다", "https://github.com/keras-team/keras-io/blob/master/examples/generative/text_generation_with_miniature_gpt.py"],
+      ],
       trap: "GPT 의 '디코더'에는 인코더도 크로스 어텐션도 없다. 인과 마스크가 붙은 인코더 블록과 같은 모양이다.",
     },
     {
@@ -439,12 +629,18 @@ TransformerEncoder(256, 2056, 8).get_config()
 
 불러올 때:  TransformerEncoder(**config)      # 같은 값으로 다시 만든다`,
       code: [
-        [String.raw`def __init__(self, hidden_dim, intermediate_dim, num_heads):`, ""],
-        [String.raw`    super().__init__()`, ""],
-        [String.raw`    self.hidden_dim = hidden_dim`, "나중에 돌려주려고 값을 적어 둔다"],
+        [String.raw`def __init__(self, hidden_dim, intermediate_dim, num_heads, **kwargs):`, "`**kwargs` 가 있어야 저장된 `name` · `dtype` 등을 다시 받는다"],
+        [String.raw`    super().__init__(**kwargs)`, "부모 인자를 넘긴다"],
+        [String.raw`    self.hidden_dim = hidden_dim
+    self.intermediate_dim = intermediate_dim
+    self.num_heads = num_heads`, "나중에 돌려주려고 생성 인자를 모두 적어 둔다"],
         [String.raw`def get_config(self):`, ""],
         [String.raw`    config = super().get_config()`, "부모가 아는 것(이름 등)을 먼저 받는다"],
-        [String.raw`    config.update({"hidden_dim": self.hidden_dim})`, "내 인자를 딕셔너리에 보탠다"],
+        [String.raw`    config.update({
+        "hidden_dim": self.hidden_dim,
+        "intermediate_dim": self.intermediate_dim,
+        "num_heads": self.num_heads,
+    })`, "인자를 딕셔너리에 보탠다"],
         [String.raw`    return config`, ""],
       ],
       trap: "소스코드를 읽을 때 `get_config` · `from_config` 는 건너뛰어도 된다. 모델의 동작은 `call` 에 있다.",
@@ -456,10 +652,19 @@ LAB.add({
   id: "lm", g: "seq", name: "언어 모델과 생성", en: "Language model · Generation",
   one: "앞 토큰들을 보고 다음 토큰의 확률을 낸다. 이걸 반복하면 글이 된다.",
   needs: ["transformer", "tokenizer", "loss"],
+  ctx: {
+    key: "토큰 번호가 임베딩과 디코더 블록을 지나 ==자리마다 어휘 전체의 점수==가 된다. 생성할 때는 마지막 자리에서 하나를 골라 뒤에 붙이고 다시 넣는다.",
+    fig: h_chain([{ t: "토큰 번호", plain: true, u: "(batch, 길이)" }, { t: "임베딩 + 위치", u: "(batch, 길이, 512)" },
+      { t: "디코더 블록 × 8", hi: true, u: "(batch, 길이, 512)" }, { t: "어휘 점수", u: "(batch, 길이, 어휘)" }], { min: 520 }) +
+      "<p>훈련은 자리마다 교차 엔트로피를 한꺼번에 낸다. 생성할 때는 기울기 없이 한 토큰씩 되풀이한다.</p>" +
+      h_chain([{ t: "토큰들", plain: true }, { t: "모델" }, { t: "마지막 자리", s: "[:, -1]" }, { t: "하나 고르기", s: "argmax · 샘플링", hi: true }],
+        { back: { from: 3, to: 0, t: "뒤에 붙여 다시 입력" } }),
+  },
   mods: [
     {
       id: "next-token", t: "언어 모델 = 다음 토큰의 확률 분포를 낸다",
       key: "출력은 단어 하나가 아니라 ==어휘 전체에 대한 확률==이다. 합은 1.",
+      fig: BARS({ v: [0.05, 0.05, 0.10, 0.10, 0.70], labels: ["the", "cat", "sat", "on", "mat"], hi: [4], max: 0.8, cap: "다음 토큰 확률 (합 1)" }),
       ex: `
 입력  "the cat sat on the"
 
@@ -473,11 +678,16 @@ LAB.add({
         [String.raw`outputs = layers.Dense(vocabulary_size, activation="softmax")(x)`, "→ `(batch, 100, 어휘 크기)` 자리마다 확률 분포"],
         [String.raw`model = keras.Model(inputs, outputs)`, ""],
       ],
+      use: [
+        ["책의 셰익스피어 예제", "글자 단위 GRU 언어 모델로 다음 글자 확률을 예측한다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter16_text-generation.ipynb"],
+        ["keras-io 미니 GPT", "GRU 대신 인과 트랜스포머 블록을 쌓아 다음 토큰을 예측한다", "https://github.com/keras-team/keras-io/blob/master/examples/generative/text_generation_with_miniature_gpt.py"],
+      ],
       trap: "가운데가 GRU 든 트랜스포머든 처음(Embedding)과 끝(Dense(어휘 크기))은 같다.",
     },
     {
       id: "shift", t: "훈련 데이터 = 입력과 한 칸 밀린 정답",
       key: "정답은 ==텍스트의 다음 토큰==이다. 레이블을 사람이 달 필요가 없다.",
+      fig: ROW(M([["입력", "the", "cat"], ["정답", "cat", "sat"]], { hi: [[0, 1], [1, 1]], cap: "자리 0: the → cat · 자리 1: the cat → sat" })),
       ex: `
 텍스트  the cat sat
 
@@ -500,8 +710,11 @@ LAB.add({
     {
       id: "out-loss", t: "출력 (batch, 길이, 어휘 크기) · 손실은 자리마다",
       key: "자리마다 ==정답 토큰에 준 확률의 -log== 를 구해 평균한다. 다중 분류를 길이만큼 한 것이다.",
+      fig: PLOT({ x: [0.05, 1], y: [0, 3.2], w: 480, h: 220, xl: "정답 토큰에 준 확률 p", yl: "손실 −ln p", xt: [[0.25, "0.25"], [0.5, "0.50"], [0.75, "0.75"], [1, "1.0"]], yt: [0, 1, 2, 3],
+        fns: [{ f: p => -Math.log(p), label: "−ln p", at: 0.2, anchor: "start", dx: 6, dy: -6 }],
+        pts: [{ x: 0.5, y: 0.693, label: "(0.50, 0.69)", dx: 8, dy: -4 }, { x: 0.25, y: 1.386, label: "(0.25, 1.39)", dx: 8, dy: -4 }] }),
       ex: `
-어휘 3개, 자리 2개        출력 (1, 2, 3)   정답 (1, 2)
+어휘 3개, 자리 2개        출력 (1, 2, 3)   정답 (1, 2)    # softmax 를 거친 확률
 
 자리 0  [0.50, 0.25, 0.25]  정답 0  →  -ln 0.50 = 0.69
 자리 1  [0.25, 0.25, 0.50]  정답 1  →  -ln 0.25 = 1.39
@@ -513,11 +726,13 @@ LAB.add({
     metrics=["accuracy"],
 )`, "`Sparse`: 정답이 정수 번호. `from_logits=True`: 모델이 softmax 전 점수를 낸다"],
       ],
-      trap: "`accuracy` 는 '다음 토큰을 맞힌 비율'이다. 책의 글자 단위 모델이 약 70%.",
+      trap: "`accuracy` 는 '다음 토큰을 맞힌 비율'이다. 어휘가 적은 글자 단위 모델이 부분 단어 모델보다 숫자가 높게 나온다.",
     },
     {
       id: "loop", t: "생성 = 예측 → 하나 고르기 → 뒤에 붙이기 → 반복",
       key: "모델은 한 번에 토큰 하나만 정한다. ==자기 출력을 입력 끝에 붙여== 다시 넣는다(자기회귀).",
+      fig: h_chain([{ t: "[the, cat]", plain: true }, { t: "mini_gpt" }, { t: "마지막 자리", s: "prediction[0, -1]" }, { t: "고르기", s: "sat", hi: true }],
+        { back: { from: 3, to: 0, t: "tokens.append(sat) → max_length 까지 반복" } }),
       ex: `
 [the]            →  cat
 [the, cat]       →  sat
@@ -538,6 +753,8 @@ LAB.add({
     {
       id: "greedy-sample", t: "그리디 = 1등만 · 샘플링 = 확률대로 뽑기",
       key: "그리디는 ==항상 같은 글==이 나오고 같은 구절을 되풀이한다. 샘플링은 부를 때마다 다르다.",
+      fig: ROW(BARS({ v: [0.7, 0.2, 0.1], labels: ["0번", "1번", "2번"], hi: [0], max: 0.8, dec: 1, bw: 44, cap: "그리디 · 매번 0번만" }),
+        BARS({ v: [70, 20, 10], labels: ["0번", "1번", "2번"], hi: [0, 1, 2], max: 80, dec: 0, bw: 44, cap: "샘플링 100번 · 비율대로" })),
       ex: `
 확률  [0.7, 0.2, 0.1]
 
@@ -549,11 +766,18 @@ LAB.add({
         [String.raw`    preds = preds / temperature`, "온도로 나눈다(다음 모듈)"],
         [String.raw`    return keras.random.categorical(preds[None, :], num_samples=1)[0]`, "`[None, :]` 배치 축 추가 → 확률대로 번호 1개를 뽑는다"],
       ],
+      use: [
+        ["KerasHub 샘플러", "`model.compile(sampler=\"greedy\")` · `\"random\"` 으로 고르기 방식을 바꾼다", "https://github.com/keras-team/keras-io/blob/master/examples/generative/gpt2_text_generation_with_keras_hub.py"],
+        ["책의 텍스트 생성", "`keras.random.categorical(preds / temperature, 1)` 로 다음 토큰을 뽑는다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter16_text-generation.ipynb"],
+      ],
       trap: "`keras.random.categorical` 은 확률이 아니라 logits 를 받는다. softmax 는 안에서 한다.",
     },
     {
       id: "temperature", t: "온도 = logits 를 나누는 수. 낮으면 뾰족, 높으면 평평",
       key: "softmax 전에 ==logits ÷ 온도==. 0 에 가까우면 그리디, 크면 무작위에 가까워진다.",
+      fig: ROW(BARS({ v: [0.87, 0.12, 0.02], labels: ["0", "1", "2"], hi: [0], max: 1, bw: 32, cap: "온도 0.5 · 뾰족" }),
+        BARS({ v: [0.67, 0.24, 0.09], labels: ["0", "1", "2"], hi: [0], max: 1, bw: 32, cap: "온도 1.0 · 원본" }),
+        BARS({ v: [0.51, 0.31, 0.19], labels: ["0", "1", "2"], hi: [0], max: 1, bw: 32, cap: "온도 2.0 · 평평" })),
       ex: `
 logits [2, 1, 0]
 
@@ -568,11 +792,17 @@ logits [2, 1, 0]
         [String.raw`e = np.exp(preds)`, "→ `[54.6 7.39 1.]`  합 62.99"],
         [String.raw`e / e.sum()`, "→ `[0.87 0.12 0.02]`"],
       ],
+      use: [
+        ["코드 · 사실 답", "온도 0~0.3. 1등 확률을 높여 안정적이고 일정한 답을 얻는다"],
+        ["창작 · 대화", "온도 0.7~1.0. `TopPSampler(p=0.9, temperature=0.8)` 처럼 top-p 와 같이 쓴다", "https://github.com/keras-team/keras-io/blob/master/examples/generative/gpt2_text_generation_with_keras_hub.py"],
+      ],
       trap: "순위는 바뀌지 않는다. 1등은 어느 온도에서도 1등이고, 격차만 달라진다.",
     },
     {
       id: "top-k", t: "top-k · top-p = 꼬리를 자르고 그 안에서 뽑는다",
       key: "top-k 는 ==상위 k 개==만, top-p 는 ==확률을 큰 것부터 더해 p 에 닿을 때까지==만 남긴다.",
+      fig: ROW(BARS({ v: [0.67, 0.24, 0.09], labels: ["0번", "1번", "2번(자름)"], hi: [0, 1], max: 0.8, bw: 48, cap: "원래 확률" }),
+        "상위 2개만 →", BARS({ v: [0.73, 0.27], labels: ["0번", "1번"], hi: [0, 1], max: 0.8, bw: 48, cap: "다시 softmax · 합 1" })),
       ex: `
 logits [2, 1, 0]    확률 [0.67, 0.24, 0.09]
 
@@ -588,11 +818,18 @@ top-p (0.9)   →  0.67 + 0.24 = 0.91 ≥ 0.9  →  2개까지
         top_preds[None, :], num_samples=1)[0]`, "k 개 안에서 뽑는다 → 0 ~ k-1 중 하나"],
         [String.raw`    return ops.take_along_axis(top_indices, choice, axis=-1)`, "뽑힌 순번을 원래 토큰 번호로 되돌린다"],
       ],
+      use: [
+        ["KerasHub 샘플러", "`TopKSampler(k=5)` · `TopPSampler(p=0.9)` 가 위 연산을 한 줄로 처리한다", "https://github.com/keras-team/keras-io/blob/master/examples/generative/gpt2_text_generation_with_keras_hub.py"],
+        ["책의 예제", "`ops.top_k` + `keras.random.categorical` + `ops.take_along_axis` 로 직접 쓴다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter16_text-generation.ipynb"],
+      ],
       trap: "`choice` 는 토큰 번호가 아니라 'k 개 중 몇 번째'다. 그래서 마지막 줄이 필요하다.",
     },
     {
       id: "mini-gpt", t: "미니 GPT = 임베딩 + 위치 → 디코더 블록 N개 → 어휘 점수",
       key: "번호가 벡터가 되고, 블록을 8번 지나, ==자리마다 어휘 크기만큼의 점수(logits)==가 된다.",
+      fig: h_chain([{ t: "토큰 번호", plain: true, u: "(b, 길이)" }, { t: "임베딩 + 위치", u: "(b, 길이, 512)" },
+        { t: "디코더 블록 × 8", hi: true, u: "(b, 길이, 512)" }, { t: "단어 표 전치", s: "reverse=True", u: "(b, 길이, 어휘)" }],
+        { back: { from: 3, to: 1, t: "같은 단어 표 가중치를 공유", tie: true }, min: 540 }),
       ex: `
 토큰 번호              (batch, 길이)
  임베딩 + 위치       →  (batch, 길이, 512)
@@ -610,15 +847,22 @@ top-p (0.9)   →  0.67 + 0.24 = 0.91 ≥ 0.9  →  2개까지
         [String.raw`x = embedding(inputs)`, "→ `(batch, 길이, 512)`"],
         [String.raw`x = layers.LayerNormalization()(x)`, ""],
         [String.raw`for i in range(num_layers):`, "같은 모양의 블록을 8번. 블록마다 가중치는 따로"],
-        [String.raw`    x = TransformerDecoder(hidden_dim, intermediate_dim, num_heads)(x)`, "→ `(batch, 길이, 512)`"],
-        [String.raw`outputs = embedding(x, reverse=True)`, "단어 표를 거꾸로 써서 → `(batch, 길이, 어휘 크기)`"],
+        [String.raw`    x = TransformerDecoder(hidden_dim, intermediate_dim, num_heads)(x)`, "크로스 어텐션 없는 GPT 용 블록(트랜스포머 9번 모듈) → `(batch, 길이, 512)`"],
+        [String.raw`outputs = embedding(x, reverse=True)`, "GPT 용 `call` 은 `reverse=True` 면 단어 표의 전치와 행렬곱 → `(batch, 길이, 어휘)`"],
         [String.raw`mini_gpt = keras.Model(inputs, outputs)`, ""],
+      ],
+      use: [
+        ["책의 MiniGPT", "디코더 블록 8개와 가중치 공유 임베딩으로 위키 텍스트를 사전 훈련한다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter16_text-generation.ipynb"],
+        ["keras-io 미니 GPT", "IMDB 리뷰로 작은 GPT 를 훈련하고 콜백으로 매 에포크 문장을 뽑아 본다", "https://github.com/keras-team/keras-io/blob/master/examples/generative/text_generation_with_miniature_gpt.py"],
       ],
       trap: "출력에 softmax 가 없다. 확률이 아니라 logits 이고, 손실에 `from_logits=True` 를 준다.",
     },
     {
       id: "pretrain", t: "사전 훈련 = 대량의 텍스트로 다음 토큰 맞히기",
       key: "LLM = ==트랜스포머 + 다음 토큰 맞히기 + 레이블 없는 대량 텍스트.== 미니 GPT 와 원리는 같고 규모만 다르다.",
+      fig: PLOT({ x: [0, 3000], y: [0, 2.4e-4], w: 480, h: 210, xl: "훈련 스텝", yl: "학습률", xt: [0, 1000, 2000, 3000], yt: [[0, "0"], [1e-4, "1e-4"], [2e-4, "2e-4"]],
+        vl: [{ v: 1000, label: "웜업 끝" }], fns: [{ f: [[0, 0], [1000, 2e-4], [3000, 2e-4]], label: "학습률" }],
+        pts: [{ x: 500, y: 1e-4, label: "(500, 1e-4)", dx: 8, dy: 4, hi: false }, { x: 1000, y: 2e-4, label: "(1000, 2e-4)", dx: 8, dy: 14 }] }),
       ex: `
 배치 하나 = 문장 128개 × 토큰 256개
 128 × 256  →  32,768 문제           # 한 번의 가중치 갱신에
@@ -646,6 +890,13 @@ LAB.add({
   id: "llm-use", g: "seq", name: "사전 훈련 LLM 쓰기", en: "Using pretrained LLMs",
   one: "남이 훈련한 큰 모델을 불러와, 조금만 고치거나 프롬프트만 바꿔 쓴다.",
   needs: ["lm", "pretrained"],
+  ctx: {
+    key: "사전 훈련 모델은 ==토크나이저 → 패커 → 백본==까지 이미 훈련돼 있다. 미세 조정은 작업 머리를 얹고 옵티마이저가 고치는 가중치 범위(전체 vs LoRA A·B)만 바꾼다.",
+    fig: h_chain([{ t: "글", plain: true }, { t: "Tokenizer", s: "번호" }, { t: "Packer", s: "ids · mask" },
+      { t: "사전 훈련 백본", s: "(b, 512, 768)", hi: true }, { t: "머리 · 생성", s: "작업별 출력" }], { min: 520 }) +
+      "<p>미세 조정할 때는 훈련 루프의 옵티마이저 단계에서 고치는 가중치만 달라진다.</p>" +
+      LOOP({ hi: ["update"], note: { update: "전체 또는 A·B 만" } }),
+  },
   mods: [
     {
       id: "from-preset", t: "from_preset = 이름으로 구조와 가중치를 한 번에",
@@ -665,17 +916,24 @@ gemma3_1b = 가중치 약 10억 개`,
     dtype="float32",
 )`, "다음 토큰을 내는 LLM. `dtype` 은 가중치의 숫자 종류"],
       ],
+      use: [
+        ["KerasHub 안내서", "`from_preset` 으로 토크나이저 · 백본 · 태스크 모델을 불러오는 표준 방식", "https://github.com/keras-team/keras-io/blob/master/guides/keras_hub/getting_started.py"],
+        ["책의 예제", "`roberta_base_en` 으로 분류를, `gemma3_1b` 로 지시 미세 조정을 한다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter15_language-models-and-the-transformer.ipynb"],
+      ],
       trap: "토크나이저와 백본의 프리셋이 다르면 번호와 임베딩이 어긋나 사전 훈련이 쓸모없어진다.",
     },
     {
       id: "pipeline", t: "토크나이저 → 전처리 → 백본 → 태스크 모델",
       key: "==글 → 번호 → 길이 맞춘 번호 + 마스크 → 벡터 → 답.== 태스크 모델은 이 전부를 묶은 것이다.",
+      fig: h_chain([{ t: "글", plain: true }, { t: "Tokenizer", s: "[17, 42]" }, { t: "Packer", s: "512칸 + 마스크" },
+        { t: "Backbone", s: "(b, 512, 768)" }, { t: "머리", s: "답" }],
+        { groups: [[1, 4, "태스크 모델(CausalLM 등)이 이 전부를 품는다"]], min: 520 }),
       ex: `
 "good movie"
  tokenizer   →  [17, 42]                          # 번호는 예시
  packer      →  token_ids    [s, 17, 42, e, p, p, ...]   길이 512
                 padding_mask [1,  1,  1, 1, 0, 0, ...]
- backbone    →  (batch, 512, 768)                 # 토큰마다 벡터 768개
+ backbone    →  (batch, 512, 768)                 # 토큰마다 768칸 벡터
 
 s = 시작, e = 끝, p = 패딩 토큰`,
       code: [
@@ -696,6 +954,8 @@ s = 시작, e = 끝, p = 패딩 토큰`,
     {
       id: "classify", t: "분류용 미세 조정 = 백본 + 작은 머리",
       key: "백본 출력에서 ==맨 앞 토큰의 벡터==만 꺼내 Dense 를 얹고, 작은 학습률로 전체를 훈련한다.",
+      fig: h_chain([{ t: "backbone 출력", s: "(b, 512, 768)" }, { t: "x[:, 0, :]", s: "0번 토큰만", hi: true, u: "(b, 768)" },
+        { t: "Dense(768)", u: "(b, 768)" }, { t: "Dense(1, sigmoid)", u: "(b, 1)" }], { min: 500 }),
       ex: `
 backbone        →  (batch, 512, 768)
 x[:, 0, :]      →  (batch, 768)          # 0번 자리 = 문장 전체의 요약
@@ -717,6 +977,10 @@ IMDB 테스트 정확도(책): 1 에포크에 93%   # 바이그램 모델 90%`,
     loss="binary_crossentropy",
     metrics=["accuracy"],
 )`, "학습률 0.00005. 크면 사전 훈련된 가중치가 망가진다"],
+      ],
+      use: [
+        ["책의 IMDB 분류", "`roberta_base_en` 백본 위에 Dense 머리를 얹어 `Adam(5e-5)` 로 미세 조정한다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter15_language-models-and-the-transformer.ipynb"],
+        ["태스크 모델 한 줄", "`TextClassifier.from_preset(\"roberta_base_en\")` 은 전처리와 머리를 같이 만든다", "https://github.com/keras-team/keras-io/blob/master/guides/keras_hub/getting_started.py"],
       ],
       trap: "책이 불러오는 모델은 BERT 가 아니라 그 개선판 RoBERTa 다.",
     },
@@ -745,6 +1009,10 @@ IMDB 테스트 정확도(책): 1 에포크에 93%   # 바이그램 모델 90%`,
         [String.raw`        data["responses"].append(
             RESPONSE_TEMPLATE.format(features["response"]))`, ""],
       ],
+      use: [
+        ["책의 지시 튜닝", "Databricks Dolly 데이터를 `[instruction]` · `[response]` 틀로 묶어 훈련한다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter16_text-generation.ipynb"],
+        ["모델별 채팅 틀", "실무 프리셋은 `<start_of_turn>` 같은 고유 틀을 쓰므로 모델 카드의 틀을 맞춘다"],
+      ],
       trap: "쓸 때도 훈련 때와 **똑같은 틀**로 프롬프트를 만들어야 한다. 틀이 다르면 다시 이어 쓰기만 한다.",
     },
     {
@@ -765,11 +1033,18 @@ A  1000 × 8,  B  8 × 1000   →  2 × 1000 × 8 = 16,000 개  (1.6%)
 )`, "손실은 그대로 다음 토큰 맞히기"],
         [String.raw`gemma_lm.fit(train_ds, validation_data=val_ds, epochs=1)`, "A·B 만 바뀐다"],
       ],
+      use: [
+        ["KerasHub 한 줄", "`backbone.enable_lora(rank=8)` 로 어텐션 가중치를 얼리고 저랭크 행렬을 붙인다", "https://github.com/keras-team/keras-io/blob/master/guides/keras_hub/getting_started.py"],
+        ["keras-io GPT-2 LoRA", "전체 미세 조정과 LoRA 의 파라미터 수 · 메모리 · 속도를 직접 비교한다", "https://github.com/keras-team/keras-io/blob/master/examples/nlp/parameter_efficient_finetuning_of_gpt2_with_lora.py"],
+      ],
       trap: "`rank` 를 키우면 더 큰 변화를 배우지만 훈련할 숫자도 늘어 LoRA 를 쓰는 이유가 줄어든다.",
     },
     {
       id: "lora-layer", t: "LoRA 층 = 얼린 길 + 작은 길을 더한다",
       key: "입력이 ==두 길==로 간다. 얼린 `kernel` 과, 좁은 `alpha → beta`. 두 결과를 더한다.",
+      fig: h_fan({ in: { t: "inputs", s: "(b, 1000)" },
+        mids: [{ t: "얼린 kernel", s: "(1000, 1000) · 고정", dash: true }, { t: "alpha → beta", s: "(1000, 8) → (8, 1000)", hi: true }],
+        join: { plus: true }, out: { t: "출력", s: "(b, 1000)" }, min: 500 }),
       ex: `
 inputs (b, 1000)
  얼린 길   @ kernel (1000, 1000)                →  (b, 1000)
@@ -789,11 +1064,13 @@ inputs (b, 1000)
         [String.raw`        update = ops.matmul(ops.matmul(inputs, self.alpha), self.beta)`, "안쪽부터: `(b, 8)` → `(b, 1000)`"],
         [String.raw`        return frozen + update`, "더한다"],
       ],
-      trap: "소스코드의 `lora_A`, `lora_B`, `r` 이 여기의 `alpha`, `beta`, `rank` 다.",
+      trap: "PEFT 등의 `lora_A` · `lora_B` · `r` 이 여기의 `alpha` · `beta` · `rank` 다. `lora_alpha` 는 행렬이 아니라 스케일 상수다.",
     },
     {
       id: "rag", t: "RAG = 찾아서 프롬프트에 붙인 뒤 답하게",
       key: "==질문 → 관련 문서 검색 → 문서 + 질문을 프롬프트로.== 모델을 다시 훈련하지 않는다.",
+      fig: h_chain([{ t: "질문", s: "[1, 0]", plain: true }, { t: "문서 검색", s: "점곱 0.9 vs 0", hi: true },
+        { t: "문서 + 질문", s: "프롬프트 조립" }, { t: "LLM", s: "generate()" }, { t: "답", plain: true }], { min: 500 }),
       ex: `
 질문 벡터 [1, 0]
 문서 0 "반품은 수령 후 7일 이내"   [0.9, 0.1]  →  점곱 0.9     # 뽑힌다
@@ -801,7 +1078,9 @@ inputs (b, 1000)
 
 프롬프트 = 문서 0 + "반품은 며칠 안에 되나?"   →   "7일 이내"`,
       code: [
-        [String.raw`# 의사 코드: 출처에는 설명만 있다`, ""],
+        [String.raw`# 의사 코드`, ""],
+        [String.raw`docs = ["반품은 수령 후 7일 이내", "배송은 2~3일 걸린다"]`, "검색할 문서 목록"],
+        [String.raw`question = "반품은 며칠 안에 되나?"`, "사용자 질문"],
         [String.raw`q_vec = np.array([1., 0.])`, "질문을 임베딩한 벡터"],
         [String.raw`doc_vecs = np.array([[0.9, 0.1], [0., 1.]])`, "문서마다 미리 구해 둔 벡터 `(2, 2)`"],
         [String.raw`scores = doc_vecs @ q_vec`, "문서마다 점곱 → `[0.9 0.]`"],
@@ -814,6 +1093,9 @@ inputs (b, 1000)
     {
       id: "rlhf", t: "RLHF = 사람이 고른 답 쪽으로 다시 훈련",
       key: "사람의 선호로 ==점수 매기는 모델(보상 모델)==을 만들고, 점수가 높은 응답을 더 내게 훈련한다.",
+      fig: h_chain([{ t: "프롬프트", plain: true }, { t: "LLM 생성" }, { t: "보상 모델", s: "점수 [0.9, 0.2, 0.7]", hi: true },
+        { t: "cutoff 거르기", s: "0.5 초과만" }, { t: "model.fit", hi: true }],
+        { back: { from: 4, to: 1, t: "갱신된 LLM 으로 다시 생성" }, min: 520 }),
       ex: `
 응답 3개의 보상 점수  [0.9, 0.2, 0.7]      cutoff = 0.5
 
@@ -823,7 +1105,7 @@ inputs (b, 1000)
 
 남은 2개로 model.fit`,
       code: [
-        [String.raw`for prompts in dataset:`, "의사 코드(책의 가장 단순한 판)"],
+        [String.raw`for prompts in dataset:`, "의사 코드: 가장 단순한 형태"],
         [String.raw`    responses = model.generate(prompts)`, "지금 모델로 응답을 만든다"],
         [String.raw`    rewards = reward_model.predict(responses)`, "보상 모델이 응답마다 점수를 준다"],
         [String.raw`    good_responses = []`, ""],
