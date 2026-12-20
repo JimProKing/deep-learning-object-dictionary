@@ -1,20 +1,47 @@
 /* 그룹: 케라스 — 백엔드 · 층과 모델 · compile/fit · 조립법 · 콜백 · 사용자 정의 훈련 */
 
+/* 이 파일 전용 그림 도우미 (순수 함수). 이름은 c_ 로 시작한다 */
+/* 층의 유닛 수를 막대 높이로 그린다.  c_units([64, 4, 46], { hi: 1, cap: "병목" }) */
+function c_units(u, o) {
+  o = o || {};
+  const bw = 66, gap = 42, mid = 58, W = u.length * bw + (u.length - 1) * gap + 8;
+  let s = "";
+  u.forEach((n, i) => {
+    const x = 4 + i * (bw + gap), h = Math.max(n * 1.5, 6), on = o.hi === i;
+    s += "<rect x='" + x + "' y='" + r1(mid - h / 2) + "' width='" + bw + "' height='" + r1(h) + "' rx='4' style='fill:var(--gc);fill-opacity:" + (on ? 1 : .26) + ";stroke:currentColor' stroke-width='1.5'/>" +
+      "<text x='" + (x + bw / 2) + "' y='126' text-anchor='middle' font-size='12.5' font-weight='700' style='font-family:var(--mono)'>Dense(" + n + ")</text>";
+    if (i) s += ARW(x - gap + 4, mid, x - 4, mid);
+  });
+  s += "<text x='" + W / 2 + "' y='148' text-anchor='middle' font-size='12.5' font-weight='600' opacity='.85'>" + (o.cap || "") + "</text>";
+  return SVG(W, 154, s, "층의 유닛 수 " + u.join(" → ") + (o.cap ? " · " + o.cap : ""));
+}
+/* 입력 3개 → Concatenate → Dense → 출력 2개 */
+function c_multiIO() {
+  const s = figBox(4, 6, 148, 40, "title", "(None, 10000)") + figBox(4, 54, 148, 40, "text_body", "(None, 10000)") + figBox(4, 102, 148, 40, "tags", "(None, 100)") +
+    ARW(154, 26, 194, 60) + ARW(154, 74, 194, 74) + ARW(154, 122, 194, 88) +
+    figBox(196, 49, 130, 50, "Concatenate", "(None, 20100)", true) + ARW(328, 74, 364, 74) +
+    figBox(366, 49, 104, 50, "Dense(64)", "(None, 64)") + ARW(472, 66, 510, 36) + ARW(472, 82, 510, 112) +
+    figBox(512, 12, 124, 46, "priority", "(None, 1)", true) + figBox(512, 90, 124, 46, "department", "(None, 4)", true);
+  return SVG(640, 148, s, "입력 셋을 Concatenate 로 이어 (None, 20100), Dense(64) 를 지나 출력 priority 와 department 로 갈라진다").replace("<svg ", "<svg style='min-width:540px' ");
+}
+
 LAB.add({
   id: "framework", g: "keras", name: "케라스와 백엔드", en: "Keras & backends",
   one: "케라스는 조립 키트, 계산은 텐서플로 · 파이토치 · JAX 중 하나가 한다.",
   needs: ["tensor-ops", "gradient"],
+  ctx: {
+    key: "루프와 층의 조립은 케라스가, 칸마다의 텐서 연산은 백엔드가 한다. 특히 ==역전파(기울기 계산)==는 백엔드마다 문법이 갈린다.",
+    fig: LOOP({ hi: ["backward"], note: { forward: "백엔드가 계산", backward: "백엔드가 미분" }, title: "model.fit(...) · 루프의 틀은 케라스가 돌린다" }),
+  },
   mods: [
     {
       id: "backend", t: "케라스 = 조립, 백엔드 = 계산",
       key: "케라스는 층 · 모델 · 훈련 루프를 맡고, ==텐서 계산과 미분은 백엔드==에 맡긴다. 백엔드를 바꿔도 케라스 코드는 그대로다.",
+      fig: FLOW([{ t: "케라스 (고수준)", s: "층 · 모델 · 손실 · 옵티마이저 · 지표 · 훈련 루프" },
+        { t: "백엔드 (저수준)", s: "텐서 · 변수 · 텐서 연산 · 자동 미분", hi: true, a: "계산을 맡긴다" },
+        { t: "tensorflow | torch | jax", plain: true, a: "셋 중 하나" }], { dir: "v" }),
       ex: `
-keras.ops.sum([1, 2, 3])  →  6        # 백엔드가 무엇이든 같은 답
-
-케라스 (고수준)   층 · 모델 · 손실 · 옵티마이저 · 지표 · 훈련 루프
-     ↓ 계산을 맡긴다
-백엔드 (저수준)   텐서 · 변수 · 텐서 연산 · 그레이디언트
-                 tensorflow | torch | jax       # 셋 중 하나`,
+keras.ops.sum([1, 2, 3])  →  6        # 백엔드가 무엇이든 같은 답`,
       code: [
         [String.raw`import keras`, ""],
         [String.raw`from keras import layers`, "층 모음. `layers.Dense` 처럼 쓴다"],
@@ -26,6 +53,8 @@ keras.ops.sum([1, 2, 3])  →  6        # 백엔드가 무엇이든 같은 답
     {
       id: "set-backend", t: "백엔드는 import keras 전에 고른다",
       key: "환경 변수 `KERAS_BACKEND` 를 ==import keras 보다 먼저== 정한다. 안 정하면 텐서플로다.",
+      fig: FLOW([{ t: "KERAS_BACKEND = \"jax\"" }, { t: "import keras", s: "이때 읽고 고정" }, { t: "백엔드 jax", hi: true }]) +
+        FLOW([{ t: "import keras", s: "이때 읽고 고정" }, { t: "KERAS_BACKEND = \"jax\"", s: "늦었다", dash: true }, { t: "백엔드 tensorflow" }]),
       ex: `
 KERAS_BACKEND = "jax"  →  import keras     ⇒  백엔드 jax
 import keras  →  KERAS_BACKEND = "jax"     ⇒  백엔드 tensorflow     # 늦었다`,
@@ -35,6 +64,11 @@ import keras  →  KERAS_BACKEND = "jax"     ⇒  백엔드 tensorflow     # 늦
         [String.raw`import keras`, "이 순간 환경 변수를 읽고 백엔드를 고정한다"],
         [String.raw`keras.backend.backend()`, "→ `\"jax\"`"],
       ],
+      use: [
+        ["노트북 첫 셀", "`os.environ` 으로 정한 뒤 `import keras`. 책 3장 노트북이 이 순서다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter03_introduction-to-ml-frameworks.ipynb"],
+        ["설정 파일", "`~/.keras/keras.json` 의 `\"backend\"` 항목. 환경 변수가 없을 때 쓰인다"],
+        ["keras-io 입문 가이드", "맨 위에서 `KERAS_BACKEND` 를 `\"jax\"` 로 정하고 시작한다", "https://github.com/keras-team/keras-io/blob/master/guides/intro_to_keras_for_engineers.py"],
+      ],
       trap: "노트북에서 바꾸려면 커널을 재시작한다. 이미 import 된 케라스는 안 바뀐다.",
     },
     {
@@ -43,22 +77,32 @@ import keras  →  KERAS_BACKEND = "jax"     ⇒  백엔드 tensorflow     # 늦
       ex: `
 W: shape (2, 1)    b: shape (1,)        # 입력 2개 → 출력 1개
 
-tf      tf.Variable(...)                      고치기  W.assign_sub(g * 0.1)
-torch   torch.rand(2, 1, requires_grad=True)  고치기  W -= g * 0.1
-jax     그냥 배열                              새로 만든다  W = W - g * 0.1`,
+tf      tf.Variable(...)           고치기       W.assign_sub(g * 0.1)
+torch   requires_grad=True 텐서     고치기       with torch.no_grad(): W -= g * 0.1
+jax     그냥 배열                   새로 만든다   W = W - g * 0.1`,
       code: [
         [String.raw`W = tf.Variable(initial_value=tf.random.uniform(shape=(2, 1)))`, "텐서플로. 0~1 난수 (2, 1) 을 **바꿀 수 있는 상자**에 담는다"],
         [String.raw`b = tf.Variable(initial_value=tf.zeros(shape=(1,)))`, "0 으로 채운 (1,)"],
         [String.raw`W.assign_sub(grad * 0.1)`, "상자 안의 값에서 뺀다. `W - grad * 0.1` 을 제자리에서"],
         [String.raw`W = torch.rand(2, 1, requires_grad=True)`, "파이토치. `requires_grad=True` 는 '이 텐서의 기울기를 추적하라'"],
         [String.raw`b = torch.zeros(1, requires_grad=True)`, "shape 를 튜플이 아니라 숫자로 나열한다"],
+        [String.raw`with torch.no_grad():
+    W -= grad * 0.1`, "제자리에서 뺀다. 기울기 추적을 끈 블록 밖에서 하면 `RuntimeError`"],
         [String.raw`W = W - grad * 0.1`, "JAX. 배열을 못 고치므로 새 배열을 만들어 이름을 다시 붙인다"],
+      ],
+      use: [
+        ["케라스 층의 가중치", "`layer.kernel` 은 `keras.Variable`. 백엔드의 변수를 감싸 `assign` 으로 고친다"],
+        ["옵티마이저", "`optimizer.apply` 가 이 제자리 갱신을 대신 한다. 직접 쓸 일은 드물다"],
+        ["책 3장 선형 분류기", "같은 갱신 한 스텝을 tf · torch · jax 세 판으로 쓴다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter03_introduction-to-ml-frameworks.ipynb"],
       ],
       trap: "텐서플로의 보통 텐서는 값을 못 바꾼다. 그래서 가중치는 `tf.Variable` 에 담는다.",
     },
     {
       id: "grad", t: "기울기 구하기: 녹화 · 역류 · 함수 변환",
       key: "`y = x²` 을 `x = 3` 에서 미분하면 `2x = 6`. 세 프레임워크가 같은 6 을 다른 문법으로 낸다.",
+      fig: PLOT({ x: [0, 4], y: [0, 16], w: 440, h: 250, xl: "x", xt: [0, 1, 2, 3, 4], yt: [0, 4, 9, 16],
+        fns: [{ f: x => x * x, label: "y = x²", at: 3.9, dx: -8, dy: 4 }, { f: x => 6 * x - 9, label: "접선 · 기울기 6", at: 2.3, dx: 10, dy: 12, anchor: "start" }],
+        pts: [{ x: 3, y: 9, label: "(3, 9)", dx: -10, dy: -6, anchor: "end" }] }),
       ex: `
 y = x ** 2,  x = 3    기울기 2x  →  6
 
@@ -79,7 +123,12 @@ jax     df = jax.grad(f)                      df(3.0)              →  6.0`,
         [String.raw`df = jax.grad(f)`, "함수를 넣으면 **기울기 함수**가 나온다"],
         [String.raw`df(3.0)`, "→ `6.0`"],
       ],
-      trap: "파이토치의 `.grad` 는 쌓인다. `backward()` 를 두 번 부르면 12 가 된다. 그래서 스텝마다 비운다.",
+      use: [
+        ["`fit` 안쪽", "케라스가 지금 백엔드의 방식으로 기울기를 구한다. 사용자는 이 줄을 안 쓴다"],
+        ["사용자 정의 훈련", "`train_step` 을 직접 쓸 때만 백엔드별 문법이 드러난다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter07_deep-dive-keras.ipynb"],
+        ["torch 판 train_step", "`self.zero_grad()` 로 비우고 `loss.backward()` 를 부른다", "https://github.com/keras-team/keras-io/blob/master/guides/custom_train_step_in_torch.py"],
+      ],
+      trap: "파이토치의 `.grad` 는 쌓여서, 비우지 않고 순전파와 `backward()` 를 한 번 더 하면 6 이 아니라 12 가 된다.",
     },
     {
       id: "ops", t: "keras.ops = 백엔드를 안 가리는 넘파이",
@@ -96,6 +145,10 @@ ops.matmul(x, W)        →  x @ W          # (2, 3) @ (3, 4) → (2, 4)`,
         [String.raw`ops.sum(x, axis=0)`, "0번 축을 없앤다 → `[4. 6.]`"],
         [String.raw`ops.matmul(x, x).shape`, "(2, 2) @ (2, 2) → `(2, 2)`"],
         [String.raw`ops.shape(x)[0]`, "맨 앞 축의 크기 → `2`"],
+      ],
+      use: [
+        ["사용자 정의 층의 `call`", "`ops.matmul(inputs, self.w) + self.b` 로 쓰면 세 백엔드에서 돈다", "https://github.com/keras-team/keras-io/blob/master/guides/making_new_layers_and_models_via_subclassing.py"],
+        ["사용자 정의 지표", "책 7장의 `RootMeanSquaredError` 가 `ops.one_hot` · `ops.sqrt` 로 쓰였다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter07_deep-dive-keras.ipynb"],
       ],
       trap: "층이나 지표를 직접 쓸 때 `tf.` 대신 `ops.` 로 쓰면 백엔드를 바꿔도 그대로 돈다.",
     },
@@ -142,6 +195,11 @@ model.trainable_weights   ↔   model.parameters()`,
         [String.raw`model = LinearModel()`, "`__init__` 실행"],
         [String.raw`predictions = model(inputs)`, "`model(x)` 가 `forward(x)` 를 부른다"],
       ],
+      use: [
+        ["torch 백엔드의 케라스", "`keras.Layer` 가 `torch.nn.Module` 이기도 해서 파이토치 코드에 끼워 넣을 수 있다"],
+        ["torch 판 train_step", "케라스 모델에 `self.zero_grad()` 같은 `Module` 메서드를 그대로 부른다", "https://github.com/keras-team/keras-io/blob/master/guides/custom_train_step_in_torch.py"],
+        ["책 3장", "같은 선형 분류기를 `torch.nn.Module` 로 다시 쓴다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter03_introduction-to-ml-frameworks.ipynb"],
+      ],
       trap: "파이토치 손실은 인자 순서가 반대다: `loss_fn(예측, 정답)`. 케라스는 `loss_fn(정답, 예측)`.",
     },
   ],
@@ -151,10 +209,18 @@ LAB.add({
   id: "model", g: "keras", name: "층과 모델", en: "Layer & Model",
   one: "층은 가중치를 가진 계산 한 덩어리, 모델은 층을 이은 것.",
   needs: ["dense", "activation"],
+  ctx: {
+    key: "모델은 ==순전파==를 맡는다. 배치가 층을 차례로 지나며 shape 이 바뀌고, 층이 든 가중치가 옵티마이저가 고치는 대상이다.",
+    fig: LOOP({ hi: ["forward"], note: { forward: "model(x) 호출" } }) +
+      "<p>순전파 한 번을 펼치면 층마다 shape 이 바뀐다.</p>" +
+      FLOW([{ t: "(batch, 3)", plain: true }, { t: "Dense(64)", s: "relu", hi: true }, { t: "(batch, 64)", plain: true }, { t: "Dense(10)", s: "softmax", hi: true }, { t: "(batch, 10)", plain: true }]),
+  },
   mods: [
     {
       id: "layer", t: "층 = 가중치 + 계산",
       key: "층은 ==가중치(상태)==를 들고 있다가, 불리면 ==입력 텐서 → 출력 텐서== 계산을 한다.",
+      fig: ROW(M([1, 2], { cap: "x (2,)" }), "@", M([[1, 0, 2], [0, 1, 1]], { cap: "W (2, 3)", cls: "b" }), "+", M([0, 0, 1], { cap: "b (3,)", cls: "b" }), "=", M([1, 2, 5], { cap: "y (3,)" })) +
+        "<p>W 와 b 는 층이 들고 있는 가중치, x 와 y 는 지나가는 텐서다.</p>",
       ex: `
 Dense(3) 에 x = [1, 2] 를 넣으면         # y = x @ W + b
 
@@ -176,6 +242,7 @@ x @ W  →  [1, 2, 4]        # (2,) @ (2, 3) → (3,)
     {
       id: "build", t: "가중치는 첫 입력을 보고 만들어진다",
       key: "`Dense(64)` 는 출력이 64개라는 것만 안다. `W` 의 shape `(입력 수, 64)` 는 ==첫 입력이 들어올 때== 정해진다.",
+      fig: FLOW([{ t: "Dense(64)", s: "가중치 없음", dash: true }, { t: "Dense(64)", s: "W (3, 64) · b (64,)", hi: true, a: "첫 입력 (None, 3)" }]),
       ex: `
 Dense(64) 를 만든 직후        →  가중치 없음
 입력 (None, 3) 을 본 뒤       →  W (3, 64),   b (64,)
@@ -194,6 +261,7 @@ Dense(64) 를 만든 직후        →  가중치 없음
     {
       id: "sequential", t: "Sequential = 층을 한 줄로",
       key: "리스트에 층을 순서대로 넣는다. 앞 층의 출력이 ==그대로 다음 층의 입력==이 된다.",
+      fig: FLOW([{ t: "(None, 3)", plain: true }, { t: "Dense(64)", s: "relu" }, { t: "(None, 64)", plain: true }, { t: "Dense(10)", s: "softmax" }, { t: "(None, 10)", plain: true }]),
       ex: `
 (None, 3)  → Dense(64) →  (None, 64)  → Dense(10) →  (None, 10)`,
       code: [
@@ -205,6 +273,11 @@ Dense(64) 를 만든 직후        →  가중치 없음
         [String.raw`model.add(keras.Input(shape=(3,)))`, "입력 명세. shape 은 **샘플 하나**의 크기(배치 축은 안 적는다)"],
         [String.raw`model.add(layers.Dense(64, activation="relu"))`, "(None, 3) → (None, 64)"],
         [String.raw`model.add(layers.Dense(10, activation="softmax"))`, "(None, 64) → (None, 10)"],
+      ],
+      use: [
+        ["MNIST 컨브넷", "`Conv2D` · `MaxPooling2D` · `Flatten` · `Dense` 를 한 줄로 쌓는다", "https://github.com/keras-team/keras-io/blob/master/examples/vision/mnist_convnet.py"],
+        ["책 4장의 분류 · 회귀", "`Dense` 두세 개를 쌓은 모델은 전부 `Sequential` 이다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter04_classification-and-regression.ipynb"],
+        ["전처리 · 증강 묶음", "`RandomFlip` 같은 층 몇 개를 `Sequential` 로 묶어 큰 모델의 부품으로 쓴다"],
       ],
       trap: "갈래가 나뉘거나 입력이 둘이면 Sequential 로는 못 쓴다. 함수형 API 로 간다.",
     },
@@ -223,11 +296,13 @@ Total params: 906                                        # 256 + 650`,
         [String.raw`model.add(layers.Dense(10, activation="softmax", name="my_last_layer"))`, ""],
         [String.raw`model.summary()`, "표를 찍는다"],
       ],
-      trap: "입력 크기를 모르면 summary 를 못 본다. `keras.Input` 을 맨 앞에 두거나 데이터를 한 번 넣는다.",
+      trap: "입력 크기를 모르면 표가 `?` 와 `0 (unbuilt)` 로 비어 나온다. `keras.Input` 을 맨 앞에 두거나 `build` 를 먼저 부른다.",
     },
     {
       id: "functional", t: "함수형 API = 층을 함수처럼 불러 잇는다",
       key: "`Input` 으로 시작해 `x = 층(x)` 로 흘려보내고, ==처음과 끝을 Model 로 묶는다.==",
+      fig: FLOW([{ t: "inputs", s: "(None, 3)", hi: true, dash: true }, { t: "Dense(64)" }, { t: "features", s: "(None, 64)", dash: true }, { t: "Dense(10)" }, { t: "outputs", s: "(None, 10)", hi: true, dash: true }]) +
+        "<p>점선은 심볼릭 텐서, 실선은 층이다. <code>keras.Model</code> 은 강조한 두 끝을 받아 그 사이의 층을 모은다.</p>",
       ex: `
 layers.Dense(64)(inputs)       # 괄호 두 번: 앞은 층을 만들고, 뒤는 그 층을 부른다
 
@@ -241,17 +316,19 @@ outputs   (None, 10)           # 숫자는 없다. shape 만 흐른다`,
         [String.raw`model = keras.Model(inputs=inputs, outputs=outputs)`, "입력에서 출력까지 이어진 층을 모아 모델로"],
         [String.raw`features.shape`, "→ `(None, 64)`"],
       ],
+      use: [
+        ["잔차 연결", "`layers.add([x, block_output])` 처럼 갈래를 다시 합치는 모델", "https://github.com/keras-team/keras-io/blob/master/guides/functional_api.py"],
+        ["특성 추출기", "`keras.Model(inputs=vgg19.input, outputs=features_list)` 로 중간 출력을 꺼낸다", "https://github.com/keras-team/keras-io/blob/master/guides/functional_api.py"],
+        ["`keras.applications`", "사전 훈련 모델이 함수형이라 `model.layers` 와 층의 `output` 을 볼 수 있다"],
+      ],
       trap: "이 코드는 계산을 하지 않는다. '이 층 다음에 저 층'이라는 연결만 기록한다.",
     },
     {
       id: "multi-io", t: "입력 여럿 · 출력 여럿 = 리스트로 묶는다",
       key: "입력들은 `Concatenate` 로 ==옆으로 이어 붙이고==, 같은 특성에서 ==출력 층을 두 개== 뽑는다.",
+      fig: c_multiIO(),
       ex: `
-title (None, 10000) ┐
-body  (None, 10000) ┼ Concatenate → (None, 20100) → Dense(64) → (None, 64)
-tags  (None, 100)   ┘                                 ├→ priority   (None, 1)
-                                                      └→ department (None, 4)
-10000 + 10000 + 100 = 20100
+10000 + 10000 + 100 = 20100          # Concatenate 뒤의 마지막 축
 Dense(64) 의 Param # = 20100 × 64 + 64 = 1,286,464`,
       code: [
         [String.raw`title = keras.Input(shape=(10000,), name="title")`, "입력 1: 제목(멀티-핫)"],
@@ -264,6 +341,10 @@ Dense(64) 의 Param # = 20100 × 64 + 64 = 1,286,464`,
     4, activation="softmax", name="department")(features)`, "출력 2: 부서 4개의 확률 → (None, 4). 같은 `features` 에서 갈라진다"],
         [String.raw`model = keras.Model(inputs=[title, text_body, tags],
                     outputs=[priority, department])`, "입력 3개, 출력 2개를 리스트로"],
+      ],
+      use: [
+        ["책 7장 고객 문의 모델", "입력 3개와 출력 2개를 리스트로 묶은 이 모듈의 코드", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter07_deep-dive-keras.ipynb"],
+        ["keras-io 함수형 가이드", "같은 문제를 `Embedding` · `LSTM` 으로 풀고 출력마다 손실과 `loss_weights` 를 준다", "https://github.com/keras-team/keras-io/blob/master/guides/functional_api.py"],
       ],
       trap: "출력이 둘이면 손실도 둘이다. `loss=[\"mean_squared_error\", \"sparse_categorical_crossentropy\"]` 처럼 출력 순서대로 준다.",
     },
@@ -289,6 +370,7 @@ c.add(5)          →  20             # self.n 을 기억하고 있다`,
     {
       id: "layer-class", t: "층을 class 로 쓰면: __init__ · build · call",
       key: "==`__init__` 은 설정 저장, `build` 는 가중치 생성, `call` 은 계산==이다. 소스코드의 층은 거의 이 세 칸이다.",
+      fig: FLOW([{ t: "__init__", s: "만들 때 1번 · 설정 저장" }, { t: "build", s: "첫 호출 때 1번 · 가중치 생성", hi: true, a: "layer(x)" }, { t: "call", s: "부를 때마다 · 계산" }]),
       ex: `
 layer = SimpleDense(32)     →  __init__     # 유닛 수만 기억
 y = layer(x)                →  build → call  # x 가 (None, 784) 면 W 는 (784, 32)
@@ -309,6 +391,10 @@ y.shape                     →  (None, 32)`,
         [String.raw`        if self.activation is not None:
             y = self.activation(y)`, "활성화 함수를 받았으면 적용한다"],
         [String.raw`        return y`, ""],
+      ],
+      use: [
+        ["책 3장 `SimpleDense`", "이 층 네 개를 `Sequential` 에 쌓아 `Dense` 처럼 쓴다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter03_introduction-to-ml-frameworks.ipynb"],
+        ["keras-io 서브클래싱 가이드", "`__init__` 에서 만들던 가중치를 `build` 로 옮겨 입력 크기를 안 적게 한다", "https://github.com/keras-team/keras-io/blob/master/guides/making_new_layers_and_models_via_subclassing.py"],
       ],
       trap: "`super().__init__()` 을 빼먹으면 부모가 준비되지 않아 오류가 난다.",
     },
@@ -374,10 +460,17 @@ LAB.add({
   id: "compile-fit", g: "keras", name: "compile → fit → evaluate → predict", en: "compile / fit / evaluate / predict",
   one: "학습 방법을 붙이고, 훈련하고, 재고, 쓴다. 어떤 모델이든 이 네 줄이다.",
   needs: ["model", "loss", "optimizer", "train-loop"],
+  ctx: {
+    key: "`compile` 이 손실 · 옵티마이저 · 지표 칸을 채우고, ==`fit` 이 이 루프 전체를 돌린다.== `evaluate` 와 `predict` 는 루프 밖에서 순전파만 한다.",
+    fig: LOOP({ hi: ["fit"], note: { loss: "loss=...", update: "optimizer=...", metrics: "metrics=[...]" } }) +
+      "<p>네 메서드를 부르는 순서. 가중치를 고치는 것은 <code>fit</code> 뿐이다.</p>" +
+      FLOW([{ t: "compile", s: "손실 · 옵티마이저 · 지표" }, { t: "fit", s: "가중치를 고친다", hi: true }, { t: "evaluate", s: "재기만 한다" }, { t: "predict", s: "예측만 낸다" }]),
+  },
   mods: [
     {
       id: "compile", t: "compile = 손실 · 옵티마이저 · 지표를 정한다",
       key: "==손실==은 옵티마이저가 줄이는 숫자, ==옵티마이저==는 가중치를 고치는 방법, ==지표==는 사람이 보는 숫자다.",
+      fig: LOOP({ hi: ["loss", "update", "metrics"], grad: true, note: { loss: "loss=...", update: "optimizer=...", metrics: "metrics=[...]" } }),
       ex: `
 예측 [0.9, 0.2, 0.6]     정답 [1, 0, 0]
 
@@ -388,7 +481,12 @@ accuracy  →  0.67       # 사람이 본다. 0.5 기준 [1, 0, 1] → 3개 중 
         [String.raw`              loss="binary_crossentropy",`, "줄일 숫자. 출력 하나에 하나"],
         [String.raw`              metrics=["accuracy"])`, "지켜볼 숫자. 여러 개일 수 있어 **리스트**"],
       ],
-      trap: "`matrics` 가 아니라 `metrics` 다. 정확도는 미분이 안 돼서 손실로는 못 쓴다.",
+      use: [
+        ["책 4장 IMDB", "`loss=\"binary_crossentropy\"` 와 `metrics=[\"accuracy\"]` 를 문자열로 준다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter04_classification-and-regression.ipynb"],
+        ["출력이 둘인 모델", "출력 이름마다 손실을 주고 `loss_weights` 로 섞는다", "https://github.com/keras-team/keras-io/blob/master/guides/functional_api.py"],
+        ["사용자 정의 스텝", "손실이 `train_step` 안에 있어 `compile(optimizer=...)` 만 부른다"],
+      ],
+      trap: "정확도는 가중치를 조금 바꿔도 값이 그대로라 기울기가 0이다. 그래서 손실이 아니라 지표 자리에 둔다.",
     },
     {
       id: "objects", t: "문자열 대신 객체를 넘기면 설정을 바꿀 수 있다",
@@ -403,11 +501,18 @@ RMSprop(learning_rate=0.1)   # 보폭을 100배로`,
         [String.raw`              loss=keras.losses.MeanSquaredError(),`, "문자열 `mean_squared_error` 와 같은 뜻"],
         [String.raw`              metrics=[keras.metrics.BinaryAccuracy()])`, "0.5 를 기준으로 맞았는지 센다"],
       ],
+      use: [
+        ["학습률 낮추기", "`keras.optimizers.Adam(3e-4)` 처럼 객체에 숫자를 준다", "https://github.com/keras-team/keras-io/blob/master/examples/vision/image_classification_from_scratch.py"],
+        ["로짓을 내는 모델", "마지막 층에 활성화가 없으면 `BinaryCrossentropy(from_logits=True)` 객체가 필요하다", "https://github.com/keras-team/keras-io/blob/master/examples/vision/image_classification_from_scratch.py"],
+        ["지표 이름 바꾸기", "`BinaryAccuracy(name=\"acc\")` 로 주면 로그의 키가 `acc` · `val_acc` 가 된다"],
+      ],
       trap: "옛 코드의 `lr=0.001` 은 지금의 `learning_rate=0.001` 이다.",
     },
     {
       id: "fit", t: "fit = 배치로 잘라 epochs 번 돈다",
       key: "`batch_size` 개씩 넣으며 가중치를 고치고, 전체를 `epochs` 번 반복한다. 에포크 끝마다 `validation_data` 로 잰다.",
+      fig: LOOP({ hi: ["batch", "val"], title: "model.fit(훈련 15000개, batch_size=512, epochs=20, validation_data=...)",
+        epochT: "에포크 루프 · 20번 반복", batchT: "배치 루프 · 에포크마다 30번 (15000 ÷ 512 올림)", note: { val: "validation_data 로 잰다 · 갱신 없음" } }),
       ex: `
 훈련 샘플 15000개, batch_size=512, epochs=20
 
@@ -420,11 +525,20 @@ RMSprop(learning_rate=0.1)   # 보폭을 100배로`,
         [String.raw`                    batch_size=512,`, "한 번에 512개씩"],
         [String.raw`                    validation_data=(x_val, y_val))`, "훈련에 안 쓰는 (입력, 정답) 튜플. 에포크 끝마다 여기서 잰다"],
       ],
+      use: [
+        ["검증 세트 떼기", "`validation_split=0.2` 는 훈련 데이터의 끝 20% 를 검증에 쓴다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter04_classification-and-regression.ipynb"],
+        ["Dataset 을 넘길 때", "배치가 이미 잘려 있어 `batch_size` 를 주지 않고 정답도 따로 안 준다"],
+        ["`callbacks=[...]`", "조기 종료 · 체크포인트는 에포크 끝의 검증 값을 보고 움직인다"],
+      ],
       trap: "검증 데이터로는 가중치를 고치지 않는다. 재기만 한다.",
     },
     {
       id: "history", t: "history.history = 에포크별 기록 딕셔너리",
       key: "키는 지표 이름, 값은 ==에포크마다 하나씩 쌓인 리스트==다. 검증용은 앞에 `val_` 이 붙는다.",
+      fig: PLOT({ x: [0.5, 6.3], y: [0.1, 0.55], w: 500, h: 250, xl: "에포크", xt: [1, 2, 3, 4, 5], yt: [[0.2, "0.2"], [0.3, "0.3"], [0.4, "0.4"], [0.5, "0.5"]],
+        fns: [{ f: [[1, 0.40], [2, 0.31], [3, 0.28], [4, 0.27], [5, 0.29]], label: "val_loss", at: 5.15, dy: 4, anchor: "start" },
+          { f: [[1, 0.50], [2, 0.33], [3, 0.25], [4, 0.20], [5, 0.16]], label: "loss", at: 5.15, dy: 4, anchor: "start" }],
+        pts: [{ x: 4, y: 0.27, label: "최저 0.27 · 4번째", dx: 0, dy: -12, anchor: "middle" }] }),
       ex: `
 history.history  →
 {"loss":         [0.50, 0.33, 0.25, 0.20, 0.16],      # 계속 내려간다
@@ -434,7 +548,7 @@ history.history  →
       code: [
         [String.raw`history_dict = history.history`, "`fit` 이 돌려준 객체 안의 딕셔너리"],
         [String.raw`val_loss_values = history_dict["val_loss"]`, "키로 꺼낸다 → 리스트. 길이는 epochs"],
-        [String.raw`epochs = range(1, len(val_loss_values) + 1)`, "1, 2, …, 20. `range` 는 끝을 포함하지 않아 +1"],
+        [String.raw`epochs = range(1, len(val_loss_values) + 1)`, "1 부터 에포크 수까지. `range` 는 끝을 포함하지 않아 +1"],
         [String.raw`np.argmin(val_loss_values) + 1`, "가장 작은 값의 위치(0부터) + 1 → 위 예시면 `4`"],
         [String.raw`plt.plot(epochs, val_loss_values, "b", label="Validation loss")`, "가로 에포크, 세로 검증 손실. `\"b\"` 는 파란 실선"],
       ],
@@ -459,6 +573,8 @@ IMDB:  results[1]  →  약 0.88`,
     {
       id: "predict", t: "predict = 확률을 낸다. 클래스는 argmax 로",
       key: "출력은 ==(샘플 수, 출력 유닛 수)== 의 확률 배열이다. 몇 번 클래스인지는 가장 큰 값의 위치(`argmax`)다.",
+      fig: ROW(BARS({ v: [0.1, 0.7, 0.2], labels: ["0번", "1번", "2번"], hi: [1], cap: "샘플 0 · argmax → 1", max: 1 }),
+        BARS({ v: [0.8, 0.1, 0.1], labels: ["0번", "1번", "2번"], hi: [0], cap: "샘플 1 · argmax → 0", max: 1 })),
       ex: `
 model.predict(x)  →  [[0.1, 0.7, 0.2],         # (2, 3)  샘플 2개 × 클래스 3개
                       [0.8, 0.1, 0.1]]
@@ -467,7 +583,7 @@ model.predict(x)  →  [[0.1, 0.7, 0.2],         # (2, 3)  샘플 2개 × 클래
         [String.raw`predictions = model.predict(test_images)`, "MNIST 면 (10000, 784) → (10000, 10)"],
         [String.raw`predictions[0]`, "0번 그림의 확률 10개. 합은 1"],
         [String.raw`predictions[0].argmax()`, "가장 큰 확률의 위치 → `7`  (숫자 7 로 예측)"],
-        [String.raw`predictions.argmax(axis=-1)`, "모든 그림의 예측 숫자 → (10000,)"],
+        [String.raw`predictions.argmax(axis=-1)`, "모든 그림의 예측 숫자 → (10000,). 기울기가 흐르지 않는 연산이라 추론 · 지표에만 쓴다"],
       ],
       trap: "옛 코드의 `model.predict_classes(x)` 는 없어졌다. `model.predict(x).argmax(axis=-1)` 로 쓴다.",
     },
@@ -500,6 +616,11 @@ served.predict(x) 와 model.predict(x)             →  같은 값`,
         [String.raw`np.allclose(served.predict(x_test), model.predict(x_test))`, "두 배열이 같은가 → `True`"],
         [String.raw`served.evaluate(x_test, y_test)`, "불러온 모델로 곧바로 평가"],
       ],
+      use: [
+        ["keras-io 저장 가이드", "`save` → `load_model` 뒤 두 모델의 예측이 같은지 확인한다", "https://github.com/keras-team/keras-io/blob/master/guides/serialization_and_saving.py"],
+        ["`ModelCheckpoint`", "콜백이 에포크 끝마다 같은 `.keras` 파일을 써서 가장 좋은 모델을 남긴다"],
+        ["가중치만 저장", "`model.save_weights(\"x.weights.h5\")`. 구조는 코드로 다시 짜야 한다"],
+      ],
       trap: "옛 코드의 `model.save(\"model.h5\")` 는 예전 형식이다. 지금은 `.keras` 를 쓴다.",
     },
   ],
@@ -509,10 +630,19 @@ LAB.add({
   id: "recipe", g: "keras", name: "문제 유형별 조립법", en: "Classification & regression recipes",
   one: "문제 유형이 정하는 것은 마지막 층과 손실 둘뿐이다.",
   needs: ["compile-fit", "activation", "loss", "dataset"],
+  ctx: {
+    key: "문제 유형은 ==순전파의 마지막 층==과 ==손실== 두 칸만 바꾼다. 루프의 나머지와 중간층은 그대로다.",
+    fig: LOOP({ hi: ["forward", "loss"], note: { forward: "마지막 층이 바뀐다", loss: "짝 손실이 바뀐다" } }) +
+      "<p>순전파를 펼치면 바뀌는 곳은 맨 끝이다.</p>" +
+      FLOW([{ t: "(batch, 10000)", plain: true }, { t: "Dense", s: "relu" }, { t: "Dense", s: "relu" }, { t: "마지막 층", s: "유닛 수 · 활성화", hi: true }, { t: "손실", s: "마지막 층의 짝", hi: true }]),
+  },
   mods: [
     {
       id: "binary", t: "이진 분류 = Dense(1, sigmoid) + binary_crossentropy",
       key: "출력은 ==0~1 사이 숫자 하나==다. 시그모이드가 어떤 값이든 0~1 로 눌러 '긍정일 확률'로 읽게 한다.",
+      fig: PLOT({ x: [-6, 6], y: [0, 1], w: 500, h: 240, xt: [-6, -4, -2, 0, 2, 4, 6], yt: [0, 0.5, 1], hl: [{ v: 0.5, label: "0.5 를 넘으면 긍정" }],
+        fns: [{ f: x => 1 / (1 + Math.exp(-x)), label: "sigmoid(x)", at: 1.2, dx: 10, dy: 16, anchor: "start" }],
+        pts: [{ x: -4, y: 0.02, label: "(−4, 0.02)", dx: 0, dy: -11, anchor: "middle" }, { x: 0, y: 0.5, label: "(0, 0.5)", dx: -9, dy: 16, anchor: "end" }, { x: 4, y: 0.98, label: "(4, 0.98)", dx: 0, dy: 19, anchor: "middle" }] }),
       ex: `
 IMDB 영화 리뷰: 긍정 1 / 부정 0
 
@@ -533,11 +663,18 @@ sigmoid(-4)  →  0.02      # 부정`,
         [String.raw`model.fit(x_train, y_train, epochs=4, batch_size=512)`, "검증 손실이 4번째 에포크쯤 바닥이라 4 에포크만"],
         [String.raw`results = model.evaluate(x_test, y_test)`, "→ `[손실, 정확도]`  정확도 약 0.88"],
       ],
+      use: [
+        ["책 4장 IMDB", "이 모듈의 모델. 4 에포크만 훈련해 테스트 세트로 잰다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter04_classification-and-regression.ipynb"],
+        ["텍스트 분류", "`Conv1D` 모델도 끝은 `Dense(1, activation=\"sigmoid\")` + `binary_crossentropy`", "https://github.com/keras-team/keras-io/blob/master/examples/nlp/text_classification_from_scratch.py"],
+        ["로짓으로 내는 변형", "마지막을 `Dense(1)` 로 두고 `BinaryCrossentropy(from_logits=True)` 를 쓴다", "https://github.com/keras-team/keras-io/blob/master/examples/vision/image_classification_from_scratch.py"],
+      ],
       trap: "`x_train` 은 멀티-핫 (25000, 10000), `y_train` 은 0 과 1 이 든 (25000,) 이다.",
     },
     {
       id: "multiclass", t: "다중 분류 = Dense(N, softmax) + categorical_crossentropy",
       key: "출력은 ==클래스 수만큼의 확률, 합이 1==이다. 로이터 뉴스는 토픽이 46개라 `Dense(46)` 이다.",
+      fig: ROW(BARS({ v: [2, 1, 0], labels: ["0번", "1번", "2번"], cap: "마지막 층의 점수", dec: 0, max: 2.6 }), "softmax →",
+        BARS({ v: [0.67, 0.24, 0.09], labels: ["0번", "1번", "2번"], hi: [0], cap: "확률 · 합 1", max: 1 })),
       ex: `
 (None, 10000) → Dense(64) → Dense(64) → Dense(46, softmax) → (None, 46)
 
@@ -552,13 +689,19 @@ softmax([2, 1, 0])  →  [0.67, 0.24, 0.09]      # 합 = 1`,
               loss="categorical_crossentropy",
               metrics=["accuracy"])`, "레이블이 원-핫 (N, 46) 일 때의 손실"],
         [String.raw`model.fit(x_train, y_train, epochs=9, batch_size=512)`, ""],
-        [String.raw`results = model.evaluate(x_test, y_test)`, "정확도 약 0.80. 무작위로 찍으면 약 0.19"],
+        [String.raw`results = model.evaluate(x_test, y_test)`, "정확도 약 0.80. 레이블을 섞어 맞혀 본 무작위 기준은 약 0.19"],
+      ],
+      use: [
+        ["책 4장 로이터", "이 모듈의 모델. 레이블을 섞어 잰 무작위 기준과 비교한다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter04_classification-and-regression.ipynb"],
+        ["MNIST 컨브넷", "`to_categorical` 로 원-핫을 만들어 `categorical_crossentropy` 에 준다", "https://github.com/keras-team/keras-io/blob/master/examples/vision/mnist_convnet.py"],
+        ["정수 레이블", "원-핫으로 안 바꾸고 `sparse_categorical_crossentropy` 를 쓴다. 클래스가 많을수록 메모리를 아낀다"],
       ],
       trap: "레이블이 원-핫이면 `categorical_crossentropy`, 정수 그대로면 `sparse_categorical_crossentropy` 다.",
     },
     {
       id: "bottleneck", t: "중간층이 출력보다 작으면 정보 병목",
       key: "층은 ==앞 층이 넘겨준 숫자만== 쓸 수 있다. 46개를 가를 정보를 4칸에 밀어 넣으면 사라지고, 뒤 층이 복구하지 못한다.",
+      fig: ROW(c_units([64, 64, 46], { cap: "정상" }), "vs", c_units([64, 4, 46], { hi: 1, cap: "병목 · 4칸으로 46가지를 가른다" })),
       ex: `
 64 → 64 → 46      # 정상
 64 →  4 → 46      # 병목: 숫자 4개로 46가지를 갈라야 한다 → 검증 정확도가 크게 떨어진다`,
@@ -592,6 +735,11 @@ mae = (|1| + |-2|) ÷ 2  →  1.5      # 지표: 평균 1.5 만큼 틀린다 (�
         [String.raw`    return model`, ""],
         [String.raw`model = get_model()`, ""],
         [String.raw`model.fit(x_train, y_train, epochs=130, batch_size=16, verbose=0)`, "훈련 샘플 480개. `verbose=0` 은 진행 출력 끔"],
+      ],
+      use: [
+        ["책 4장 주택 가격", "K-겹 검증으로 에포크 수를 고른 뒤 전체 훈련 데이터로 다시 훈련한다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter04_classification-and-regression.ipynb"],
+        ["시계열 예측", "`LSTM` 뒤에 `Dense(1)` 을 두고 `loss=\"mse\"` 로 다음 기온을 맞힌다", "https://github.com/keras-team/keras-io/blob/master/examples/timeseries/timeseries_weather_forecasting.py"],
+        ["타깃 정규화", "출력에 범위 제한이 없어도 타깃을 작은 값으로 맞추면 훈련이 안정된다"],
       ],
       trap: "마지막에 sigmoid 를 붙이면 0~1 밖의 값을 영영 못 낸다.",
     },
@@ -790,10 +938,15 @@ LAB.add({
   id: "custom-train", g: "keras", name: "사용자 정의 훈련", en: "Custom metrics & training loops",
   one: "fit 이 해 주던 일을 직접 쓴다. 지표를 누적하고, 한 스텝을 정의한다.",
   needs: ["compile-fit", "gradient", "train-loop", "framework"],
+  ctx: {
+    key: "`fit` 이 해 주던 ==배치 루프 안쪽(train_step)==을 직접 쓴다. 루프까지 직접 쓰면 콜백 · history · 진행 막대도 직접 만들어야 한다.",
+    fig: LOOP({ hi: ["batch"], batchT: "배치 루프 · 이 안의 train_step 을 직접 쓴다", note: { metrics: "쌓고 · 읽고 · 비움", cb: "직접 쓴 루프에는 없다" } }),
+  },
   mods: [
     {
       id: "metric-object", t: "지표 객체 = 쌓고 → 읽고 → 비운다",
       key: "지표는 숫자가 아니라 ==누적 상태를 가진 객체==다. `update_state` 로 쌓고, `result` 로 읽고, `reset_state` 로 비운다.",
+      fig: FLOW([{ t: "update_state", s: "0.9 · 0.6 · 0.3 을 쌓는다" }, { t: "result()", s: "→ 0.6", hi: true }, { t: "reset_state()", s: "비운다" }, { t: "result()", s: "→ 0.0" }]),
       ex: `
 m = keras.metrics.Mean()
 
@@ -810,6 +963,11 @@ m.result()         →  0.0       # 비었다`,
         [String.raw`metric.update_state(targets, predictions)`, "(정답, 예측) 순서. 맞은 수와 전체 수를 쌓는다"],
         [String.raw`metric.result()`, "→ `1.0`  3개 중 3개"],
         [String.raw`metric.reset_state()`, "0 으로 되돌린다"],
+      ],
+      use: [
+        ["`fit` 진행 막대", "`loss` · `accuracy` 는 그 배치의 값이 아니라 에포크 시작부터 쌓인 평균이다"],
+        ["직접 쓴 루프", "에포크 끝에서 `result()` 를 찍고 `reset_state()` 를 부른다", "https://github.com/keras-team/keras-io/blob/master/guides/writing_a_custom_training_loop_in_tensorflow.py"],
+        ["정밀도 · 재현율", "`Precision` 은 비율이 아니라 `true_positives` · `false_positives` 개수를 쌓는다"],
       ],
       trap: "`result()` 를 읽어도 비워지지 않는다. `reset_state()` 를 안 부르면 지난 에포크 값이 섞인다.",
     },
@@ -836,7 +994,7 @@ m.result()         →  0.0       # 비었다`,
         [String.raw`        num_samples = ops.shape(y_pred)[0]`, "배치 크기"],
         [String.raw`        self.total_samples.assign_add(num_samples)`, ""],
       ],
-      trap: "지표의 변수는 역전파로 바뀌지 않는다. `update_state` 에서 내가 직접 더한다.",
+      trap: "지표의 변수는 옵티마이저가 고치는 가중치가 아니라서 `update_state` 에서 `assign_add` 로 직접 더한다.",
     },
     {
       id: "metric-result", t: "지표 만들기 ②: result 에서 계산, reset_state 에서 0으로",
@@ -863,11 +1021,13 @@ result()  →  sqrt(0.56 ÷ 2)  →  0.53`,
     {
       id: "train-step", t: "훈련 한 스텝 = 예측 → 손실 → 기울기 → 고치기",
       key: "`fit` 이 배치마다 하는 일은 이 네 단계다. ==기울기를 구하는 줄만 백엔드마다 다르다.==",
+      fig: LOOP({ hi: ["forward", "loss", "backward", "update"], batchT: "배치 루프 · 배치 하나마다 train_step 한 번",
+        note: { forward: "① 예측", loss: "② 숫자 하나", backward: "③ 기울기 계산", update: "④ 가중치 갱신" } }),
       ex: `
 ① 예측     predictions = model(inputs)
 ② 손실     loss = loss_fn(targets, predictions)
-③ 기울기   가중치마다 하나씩
-④ 고치기   w ← w − 학습률 × 기울기        # 2 − 0.1 × 12  →  0.8`,
+③ 기울기   역전파로 가중치마다 하나씩      # 계산만 한다. 가중치는 그대로
+④ 고치기   옵티마이저가 w 를 고친다        # SGD 라면 w − 학습률 × 기울기: 2 − 0.1 × 12  →  0.8`,
       code: [
         [String.raw`import tensorflow as tf`, "텐서플로 판"],
         [String.raw`loss_fn = keras.losses.SparseCategoricalCrossentropy()`, "손실 객체. 함수처럼 부른다"],
@@ -876,15 +1036,21 @@ result()  →  sqrt(0.56 ÷ 2)  →  0.53`,
         [String.raw`    with tf.GradientTape() as tape:`, "블록 안의 계산을 녹화"],
         [String.raw`        predictions = model(inputs, training=True)`, "① 예측"],
         [String.raw`        loss = loss_fn(targets, predictions)`, "② 손실. (정답, 예측) 순서 → 숫자 하나"],
-        [String.raw`    gradients = tape.gradient(loss, model.trainable_weights)`, "③ 기울기. 가중치 리스트와 길이가 같은 리스트"],
-        [String.raw`    optimizer.apply(gradients, model.trainable_weights)`, "④ 가중치를 고친다"],
+        [String.raw`    gradients = tape.gradient(loss, model.trainable_weights)`, "③ 역전파로 기울기를 구한다. 가중치 리스트와 길이가 같은 리스트"],
+        [String.raw`    optimizer.apply(gradients, model.trainable_weights)`, "④ 옵티마이저가 기울기를 받아 가중치를 고친다"],
         [String.raw`    return loss`, ""],
       ],
-      trap: "`model.weights` 가 아니라 `model.trainable_weights` 다. 역전파로 고치지 않는 가중치(배치 정규화의 이동 평균)가 있다.",
+      use: [
+        ["책 7장", "같은 한 스텝을 텐서플로 · 파이토치 · JAX 세 판으로 쓴다", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter07_deep-dive-keras.ipynb"],
+        ["keras-io 훈련 루프 가이드", "`GradientTape` 안에서 순전파, 밖에서 `optimizer.apply`", "https://github.com/keras-team/keras-io/blob/master/guides/writing_a_custom_training_loop_in_tensorflow.py"],
+        ["전이 학습", "얼린 층은 `trainable_weights` 에서 빠져 기울기도 갱신도 받지 않는다", "https://github.com/keras-team/keras-io/blob/master/guides/transfer_learning.py"],
+      ],
+      trap: "`model.weights` 에는 옵티마이저가 고치지 않는 가중치(배치 정규화의 이동 평균)도 있어서 `model.trainable_weights` 를 넘긴다.",
     },
     {
       id: "training-flag", t: "training=True = 지금은 훈련 중이라는 스위치",
-      key: "드롭아웃 같은 층은 ==훈련 때와 추론 때 다르게== 동작한다. 모델을 직접 부를 때는 내가 알려 줘야 한다.",
+      key: "드롭아웃 같은 층은 ==훈련 때와 추론 때 다르게== 동작한다. 모델을 직접 부를 때는 어느 쪽인지 인자로 알려 줘야 한다.",
+      fig: ROW(M([1, 1, 1, 1], { cap: "입력" }), "Dropout(0.5) →", M([2, 0, 2, 0], { cap: "training=True (한 예)", hi: [[0, 1], [0, 3]] }), "·", M([1, 1, 1, 1], { cap: "training=False" })),
       ex: `
 Dropout(0.5) 에 [1, 1, 1, 1] 을 넣으면
 
@@ -897,11 +1063,18 @@ training=False  →  [1, 1, 1, 1]       # 그대로 통과`,
         [String.raw`model.evaluate(...)`, "알아서 `training=False`"],
         [String.raw`model.predict(...)`, "알아서 `training=False`"],
       ],
+      use: [
+        ["`BatchNormalization`", "`training=True` 면 배치의 평균 · 분산, `False` 면 쌓아 둔 이동 평균을 쓴다"],
+        ["미세 조정", "얼린 기반 모델은 `base_model(inputs, training=False)` 로 불러 추론 모드에 둔다", "https://github.com/keras-team/keras-io/blob/master/guides/transfer_learning.py"],
+        ["직접 쓴 검증 스텝", "`model(x, training=False)` 로 부른다", "https://github.com/keras-team/keras-io/blob/master/guides/writing_a_custom_training_loop_in_tensorflow.py"],
+      ],
       trap: "빼먹어도 오류가 안 난다. 드롭아웃이 꺼진 채 훈련되어 과대적합만 심해진다.",
     },
     {
       id: "loop", t: "루프 = 에포크 × 배치로 train_step 을 부른다",
       key: "바깥 `for` 가 에포크, 안쪽 `for` 가 배치다. 손실은 `Mean` 지표에 쌓아 ==에포크 평균==으로 읽는다.",
+      fig: LOOP({ hi: ["epoch", "batch"], title: "직접 쓴 훈련 루프 · fit 을 부르지 않는다", epochT: "for epoch in range(3) · 시작마다 reset_state()",
+        batchT: "for inputs_batch, targets_batch in training_dataset", note: { metrics: "Mean 에 쌓는다", val: "직접 써야 있다", cb: "없다 · fit 이 해 주던 일" } }),
       ex: `
 에포크 0:  배치 손실 0.9, 0.6, 0.3            →  평균 0.6
 에포크 1:  (비우고)  0.3, 0.2, 0.1            →  평균 0.2      # 안 비우면 0.4`,
@@ -918,7 +1091,9 @@ training=False  →  [1, 1, 1, 1]       # 그대로 통과`,
     },
     {
       id: "override", t: "절충안 = fit 은 그대로, train_step 만 바꾼다",
-      key: "`keras.Model` 을 상속해 `train_step` 만 다시 쓰면 ==fit 이 배치마다 내 train_step 을 부른다.== 콜백과 진행 막대는 그대로다.",
+      key: "`keras.Model` 을 상속해 `train_step` 만 다시 쓰면 ==fit 이 배치마다 그 train_step 을 부른다.== 콜백과 진행 막대는 그대로다.",
+      fig: LOOP({ hi: ["forward", "loss", "backward", "update", "metrics"], title: "model.fit(x, y, epochs=3) · 루프 · 검증 · 콜백은 fit 그대로",
+        epochT: "에포크 루프 · 3번 반복", batchT: "배치 루프 · 에포크마다 10번 · 다시 쓴 train_step 을 부른다", note: { metrics: "{\"loss\": ...} 반환" } }),
       ex: `
 model = CustomModel(inputs, outputs)        # 함수형처럼 만든다
 model.compile(optimizer="adam")             # 손실은 train_step 안에 있다
@@ -942,6 +1117,11 @@ model.fit(x, y, epochs=3)                   # 샘플 1000개, 배치 100
     def metrics(self):`, "`@property` 는 괄호 없이 `model.metrics` 로 읽게 한다"],
         [String.raw`        return [loss_tracker]`, "여기 적은 지표는 `fit` 이 에포크마다 알아서 비운다"],
       ],
+      use: [
+        ["GAN", "판별자와 생성자를 옵티마이저 둘로 번갈아 갱신한다. `fit` 의 기본 스텝으로는 안 된다", "https://github.com/keras-team/keras-io/blob/master/examples/generative/dcgan_overriding_train_step.py"],
+        ["VAE", "재구성 손실 + KL 손실을 스텝 안에서 더하고 `metrics` 로 추적기를 돌려준다", "https://github.com/keras-team/keras-io/blob/master/examples/generative/vae.py"],
+        ["keras-io 가이드", "`self.compute_loss` 를 쓰면 `compile` 에 준 손실을 그대로 쓸 수 있다", "https://github.com/keras-team/keras-io/blob/master/guides/custom_train_step_in_tensorflow.py"],
+      ],
       trap: "기울기 줄은 백엔드마다 다르다. 위는 텐서플로 판이고 파이토치는 `loss.backward()`, JAX 는 상태 없는 함수로 쓴다.",
     },
     {
@@ -964,6 +1144,11 @@ def f(x): ...       같은 뜻      f = 장식(f)          # 함수를 받아 �
         [String.raw`    return loss`, ""],
         [String.raw`for step in range(40):
     loss = training_step(inputs, targets, W, b)`, "부르는 쪽은 달라지지 않는다"],
+      ],
+      use: [
+        ["`fit` · `evaluate`", "텐서플로 백엔드에서는 스텝을 알아서 그래프로 컴파일한다. `run_eagerly=True` 로 끈다"],
+        ["직접 쓴 루프", "`train_step` 위에 `@tf.function` 한 줄을 붙여 속도를 되찾는다", "https://github.com/keras-team/keras-io/blob/master/guides/writing_a_custom_training_loop_in_tensorflow.py"],
+        ["책 3장", "선형 분류기의 `training_step` 에 `jit_compile=True` 를 붙인 이 모듈의 코드", "https://github.com/fchollet/deep-learning-with-python-notebooks/blob/master/chapter03_introduction-to-ml-frameworks.ipynb"],
       ],
       trap: "컴파일된 함수 안의 `print` 는 매번 실행되지 않는다. 디버깅할 때는 데코레이터를 떼고 돌린다.",
     },
