@@ -27,6 +27,11 @@ for (const f of files) {
     if (o.one && o.one.length > 70) warn(at + ": one 이 길다 (" + o.one.length + "자)");
     if (o.mods.length < 3) warn(at + ": 모듈이 " + o.mods.length + "개뿐");
     if (o.mods.length > 9) warn(at + ": 모듈이 " + o.mods.length + "개 (객체를 나눌 수 있나?)");
+    if (o.ctx) {
+      if (!o.ctx.key) err(at + ": ctx.key 없음");
+      else if (o.ctx.key.length > 130) warn(at + ": ctx.key 가 길다 (" + o.ctx.key.length + "자)");
+      if (o.ctx.fig != null && typeof o.ctx.fig !== "string") err(at + ": ctx.fig 는 문자열(HTML)");
+    }
     const seen = new Set();
     for (const m of o.mods) {
       const mat = at + "/" + m.id;
@@ -37,6 +42,7 @@ for (const f of files) {
       if (!m.key) err(mat + ": key 없음");
       if (m.key && m.key.length > 130) warn(mat + ": key 가 길다 (" + m.key.length + "자)");
       if (m.trap && m.trap.length > 120) warn(mat + ": trap 이 길다 (" + m.trap.length + "자)");
+      if (m.fig != null && (typeof m.fig !== "string" || /undefined|NaN/.test(m.fig))) err(mat + ": fig 가 문자열이 아니거나 NaN · undefined 가 들어 있다");
       if (!m.ex && !m.fig) warn(mat + ": 예시(ex)도 그림(fig)도 없음");
       if (m.ex && m.ex.trim().split("\n").length > 14) warn(mat + ": ex 가 " + m.ex.trim().split("\n").length + "줄");
       if (m.ex && m.ex.trim().split("\n").some(l => l.length > 78)) warn(mat + ": ex 에 78자를 넘는 줄");

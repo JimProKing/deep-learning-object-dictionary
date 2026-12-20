@@ -39,13 +39,42 @@ main { max-width: 1120px; padding: 30px 40px 80px; margin: 0 auto; width: 100%; 
 .ohead .one { font-size: 19px; margin: 14px 0 14px; }
 .rel { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; font-size: 13.5px; color: var(--ink2); margin: 5px 0; }
 .rel b { width: 92px; flex: none; font-weight: 600; }
-.toc { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 4px 20px; margin: 20px 0 0; padding: 14px 18px; background: var(--paper2); border-radius: 12px; }
-.toc a { text-decoration: none; font-size: 14.5px; display: flex; gap: 9px; padding: 2px 0; }
-.toc a:hover span:last-child { background: linear-gradient(transparent 60%, var(--mint) 60%); }
-.toc a span:first-child { font: 700 12px/1.9 var(--mono); color: var(--gc); }
-.mynote { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 18px; }
-.mynote a { display: block; width: 150px; text-decoration: none; font-size: 12px; color: var(--ink2); text-align: center; }
-.mynote img { width: 150px; height: 96px; object-fit: cover; border: 1.5px solid var(--ink); border-radius: 6px; display: block; margin-bottom: 3px; background: #fff; }
+/* 모듈 목차: 위에서 아래로 읽는 한 단. 7개 이상이고 넓으면 세로로 채우는 2단 */
+.tocbox { margin: 20px 0 0; padding: 14px 14px 10px; background: var(--paper2); border-radius: 12px; }
+.tocbox h4, .mynote h4, .rail h4 { margin: 0 0 8px 6px; font-size: 12.5px; letter-spacing: .04em; color: var(--ink2); display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.tocbox h4 small { font-weight: 500; color: var(--mute); display: inline-flex; align-items: center; gap: 5px; letter-spacing: 0; }
+.toc { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 26px; }
+.toc li { position: relative; }
+.toc li:not(:last-child)::before { content: ""; position: absolute; left: 18px; top: 30px; bottom: -4px; width: 2px; background: var(--gc); opacity: .55; }
+.toc a { display: flex; gap: 11px; align-items: flex-start; text-decoration: none; padding: 6px 8px; border-radius: 8px; font-size: 15px; line-height: 1.5; }
+.toc .no { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--gc); background: var(--card); color: var(--gc); font: 700 12px/19px var(--mono); text-align: center; position: relative; z-index: 1; }
+.toc .tt { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
+.toc .tk { font-weight: 700; }
+.toc .tk, .toc .tk code { font-family: var(--mono); font-size: .95em; background: none; padding: 0; }
+.toc .te { color: var(--gc); font-weight: 700; }
+.toc .tr { color: var(--ink2); }
+.toc a:hover { background: var(--card); }
+.toc a:hover .tx { background: linear-gradient(transparent 60%, var(--mint) 60%); }
+.toc a.on { background: var(--card); box-shadow: inset 0 0 0 1.5px var(--gc); }
+.toc a.on .no { background: var(--gc); color: #fff; }
+.figi { width: 14px; height: 14px; color: var(--gc); vertical-align: -2px; margin-left: 7px; flex: none; }
+@media (min-width: 1280px) {
+  .toc.two { grid-auto-flow: column; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(var(--rows), auto); }
+  .toc.two li.end::before { display: none; }
+}
+/* 넓은 화면: 오른쪽에 고정된 작은 목차. 지금 읽는 모듈이 강조된다 */
+.rail { display: none; }
+@media (min-width: 1500px) {
+  .wrap { grid-template-columns: 268px minmax(0, 1fr) 232px; }
+  .rail { display: block; position: sticky; top: 54px; max-height: calc(100vh - 54px); overflow-y: auto; padding: 34px 14px 150px 0; }
+  .rail .toc a { font-size: 13.5px; }
+  .rail .toc .te, .rail .toc .tr, .rail .figi { display: none; }
+}
+.mynote { margin-top: 18px; }
+.mynote div { display: flex; gap: 12px; flex-wrap: wrap; }
+.mynote a { display: block; width: 176px; text-decoration: none; font-size: 12.5px; color: var(--ink2); text-align: center; word-break: keep-all; }
+.mynote img { width: 176px; height: 124px; object-fit: contain; border: 1.5px solid var(--ink); border-radius: 6px; display: block; margin-bottom: 4px; background: #fff; }
+.mynote a:hover img { box-shadow: 3px 3px 0 var(--gc); }
 .pn { display: flex; justify-content: space-between; gap: 16px; margin-top: 40px; }
 .pn a { flex: 1; text-decoration: none; border: 1.5px solid var(--ink); border-radius: 12px; padding: 12px 18px; background: #fff; font-weight: 700; font-size: 17px; }
 .pn a small { display: block; font-weight: 500; color: var(--mute); font-size: 12.5px; }
@@ -55,7 +84,7 @@ main { max-width: 1120px; padding: 30px 40px 80px; margin: 0 auto; width: 100%; 
 .tools button { border: 1.5px solid var(--ink); background: var(--ink); color: var(--paper); border-radius: 999px; padding: 9px 18px; font-size: 14px; font-weight: 700; box-shadow: 3px 3px 0 var(--orange); }
 
 /* 촬영 모드: 모듈 한 장씩 */
-body.focus aside, body.focus .ohead, body.focus .pn, body.focus .top { display: none; }
+body.focus aside, body.focus .ohead, body.focus .ctx, body.focus .rail, body.focus .pn, body.focus .top { display: none; }
 body.focus .wrap { display: block; }
 body.focus main { max-width: 1440px; padding: 16px 40px 70px; min-height: 100vh; display: flex; flex-direction: column; justify-content: center; }
 body.focus .mod { display: none; margin: 0; padding: 34px 42px 32px; }
@@ -79,7 +108,7 @@ body.focus .tools, body.focus .who { display: none; }
 body { --dock-x: calc(100vw - 318px); }
 @media (max-width: 900px) { body { --dock-x: 50%; } .who { text-align: center; padding-right: 20px; } .dock { bottom: 70px; } }
 @media (max-width: 900px) {
-  .wrap { grid-template-columns: 1fr; }
+  .wrap { grid-template-columns: minmax(0, 1fr); }
   aside { position: static; height: auto; max-height: 42vh; border-right: 0; border-bottom: 1.5px solid var(--line); }
   main { padding: 22px 14px 100px; }
   .ohead h1 { font-size: 32px; }
@@ -94,6 +123,7 @@ body { --dock-x: calc(100vw - 318px); }
     <div id="nav"></div>
   </aside>
   <main id="main"></main>
+  <nav class="rail" id="rail" aria-label="이 객체의 모듈"></nav>
 </div>
 <div id="who"></div>
 <div class="fbar"><b id="fname"></b><div class="dots" id="dots"></div><span><kbd>←</kbd> <kbd>→</kbd> 넘기기 · <kbd>Esc</kbd> 나가기</span></div>
@@ -119,6 +149,30 @@ function nav() {
 
 function chip(o) { return "<a class='chip' style='--gc:" + LAB.group(o.g).color + "' href='#" + o.id + "'><i></i>" + o.name + "</a>"; }
 
+const FIG_ICON = "<svg class='figi' viewBox='0 0 16 16' role='img' aria-label='그림 있음'><title>그림 있음</title><rect x='1.5' y='2.5' width='13' height='11' rx='2' fill='none' stroke='currentColor' stroke-width='1.5'/><path d='M3.5 11l3-4 2.5 2.5 2-2.5 1.5 2' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linejoin='round'/></svg>";
+/* 모듈 목차. 번호 순서대로 위에서 아래로 읽는다 */
+function tocHTML(o, two) {
+  const rows = Math.ceil(o.mods.length / 2);
+  return "<ol class='toc" + (two && o.mods.length >= 7 ? " two" : "") + "' style='--rows:" + rows + "'>" + o.mods.map((m, i) =>
+    "<li" + (i === rows - 1 ? " class='end'" : "") + "><a href='#" + o.id + "--" + m.id + "' data-m='" + m.id + "'><span class='no'>" + m.no + "</span>" +
+    "<span class='tt'><span class='tx'>" + titleHTML(m.t) + "</span>" + (m.fig ? FIG_ICON : "") + "</span></a></li>").join("") + "</ol>";
+}
+/* 지금 읽고 있는 모듈을 목차에서 강조한다 */
+let spy = null;
+function watch(o) {
+  spy && spy.disconnect();
+  if (!("IntersectionObserver" in window)) return;
+  const seen = new Set();
+  spy = new IntersectionObserver(es => {
+    es.forEach(e => e.isIntersecting ? seen.add(e.target.id) : seen.delete(e.target.id));
+    const m = o.mods.find(m => seen.has(o.id + "--" + m.id));
+    if (!m) return;
+    document.querySelectorAll(".toc a").forEach(a => a.classList.toggle("on", a.dataset.m === m.id));
+    const r = document.querySelector("#rail a.on"); r && r.scrollIntoView({ block: "nearest" });
+  }, { rootMargin: "-70px 0px -55% 0px" });
+  document.querySelectorAll(".mod").forEach(el => spy.observe(el));
+}
+
 function show(o, modId) {
   cur = o;
   const g = LAB.group(o.g), i = order.indexOf(o), p = order[i - 1], n = order[i + 1];
@@ -129,12 +183,16 @@ function show(o, modId) {
     "<p class='one'>" + fmt(o.one) + "</p>" +
     (needs.length ? "<div class='rel'><b>먼저 알 것</b>" + needs.map(chip).join("") + "</div>" : "") +
     (used.length ? "<div class='rel'><b>이게 쓰이는 곳</b>" + used.map(chip).join("") + "</div>" : "") +
-    "<div class='toc'>" + o.mods.map(m => "<a href='#" + o.id + "--" + m.id + "'><span>" + m.no + "</span><span>" + fmt(m.t) + "</span></a>").join("") + "</div>" +
-    (notes.length ? "<div class='mynote'>" + notes.map(x => "<a href='showcase.html#" + o.id + "'><img loading='lazy' src='" + x.img + "' alt=''>내 필기 · " + esc(x.cap) + "</a>").join("") + "</div>" : "") +
-    "</div>" +
+    "<nav class='tocbox' aria-label='모듈 목차'><h4>모듈 목차 · " + o.mods.length + "개" +
+    (o.mods.some(m => m.fig) ? "<small>" + FIG_ICON + "그림이 있는 모듈</small>" : "") + "</h4>" + tocHTML(o, true) + "</nav>" +
+    (notes.length ? "<div class='mynote'><h4>이 객체의 손필기 " + notes.length + "장</h4><div>" + notes.map(x => "<a href='showcase.html#" + o.id + "'><img loading='lazy' src='" + x.img + "' alt='" + esc(x.cap) + " 손필기'>손필기 · " + esc(x.cap) + "</a>").join("") + "</div></div>" : "") +
+    "</div>" + ctxHTML(o) +
     o.mods.map(m => modHTML(m, o)).join("") +
     "<div class='pn'>" + (p ? "<a href='#" + p.id + "'><small>← 앞 객체</small>" + p.name + "</a>" : "<span></span>") +
     (n ? "<a class='n' href='#" + n.id + "'><small>다음 객체 →</small>" + n.name + "</a>" : "<span></span>") + "</div>";
+  $("#rail").style.setProperty("--gc", g.color);
+  $("#rail").innerHTML = "<h4>" + esc(o.name) + "</h4>" + tocHTML(o, false);
+  watch(o);
   nav();
   document.title = o.name + " · 실습설명서";
   curMod = Math.max(0, o.mods.findIndex(m => m.id === modId));

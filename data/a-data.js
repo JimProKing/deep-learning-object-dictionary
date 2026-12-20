@@ -7,22 +7,30 @@ LAB.add({
   mods: [
     {
       id: "rank", t: "랭크 = 대괄호가 몇 겹인가",
-      key: "대괄호 겹 수가 ==축의 개수(랭크)==다. `ndim` 이 그 숫자다.",
-      ex: `
-12                        →  0겹 · 랭크 0 · 스칼라
-[12, 3, 6]                →  1겹 · 랭크 1 · 벡터
-[[5, 78, 2], [6, 79, 3]]  →  2겹 · 랭크 2 · 행렬
-[[[...], ...], ...]       →  3겹 · 랭크 3 · 행렬을 쌓은 것`,
+      key: "랭크 = ==숫자 하나를 짚는 데 필요한 인덱스 개수== = 축 개수 = `ndim`. 표기로는 맨 앞에서 연달아 열리는 `[` 의 개수다.",
+      fig: `
+<table>
+  <tr><th>랭크</th><th>텐서 (겹마다 색이 다르다)</th><th>shape</th><th>숫자 하나 짚기</th><th>선형대수 이름</th></tr>
+  <tr><td>0</td><td>${BRK("7")}</td><td><code>()</code></td><td><code>x</code> → 7</td><td>스칼라 a ∈ ℝ</td></tr>
+  <tr><td>1</td><td>${BRK("[1, 2, 3]")}</td><td><code>(3,)</code></td><td><code>x[2]</code> → 3</td><td>벡터 v ∈ ℝ³</td></tr>
+  <tr><td>2</td><td>${BRK("[[1, 2, 3], [4, 5, 6]]")}</td><td><code>(2, 3)</code></td><td><code>x[1, 2]</code> → 6</td><td>행렬 A ∈ ℝ²ˣ³</td></tr>
+  <tr><td>3</td><td>${BRK("[[[1, 2], [3, 4]], [[5, 6], [7, 8]]]")}</td><td><code>(2, 2, 2)</code></td><td><code>x[1, 0, 1]</code> → 6</td><td>2×2 행렬 2장을 쌓음</td></tr>
+  <tr><td>4</td><td>${BRK("[[[[1, 2], [3, 4]]], [[[5, 6], [7, 8]]]]")}</td><td><code>(2, 1, 2, 2)</code></td><td><code>x[1, 0, 1, 1]</code> → 8</td><td>랭크 3 텐서 2개를 쌓음</td></tr>
+</table>
+<p style="margin:10px 0 0">${BRK("[")} 빨강 = 0번 축 · ${BRK("[[")} 파랑 = 1번 축 · ${BRK("[[[")} 초록 = 2번 축 · ${BRK("[[[[")} 보라 = 3번 축. 인덱스는 바깥 겹부터 하나씩 벗긴다.</p>`,
       code: [
         [String.raw`import numpy as np`, "숫자 배열 도구. 관례로 `np` 라고 부른다"],
-        [String.raw`x = np.array([[5, 78, 2], [6, 79, 3]])`, "파이썬 리스트 → 텐서"],
-        [String.raw`x.ndim`, "→ `2`  (대괄호 2겹)"],
+        [String.raw`x = np.array([[1, 2, 3], [4, 5, 6]])`, "파이썬 리스트 → 텐서"],
+        [String.raw`x.ndim`, "→ `2`  맨 앞에 `[` 가 2개"],
+        [String.raw`x[1, 2]`, "→ `6`  인덱스 2개로 숫자 하나에 닿는다"],
+        [String.raw`x[1]`, "→ `[4 5 6]`  인덱스 1개면 겹이 하나만 벗겨져 아직 벡터"],
+        [String.raw`np.array(7).ndim`, "→ `0`  인덱스 없이도 이미 숫자 하나"],
       ],
-      trap: "`[12, 3, 6]` 은 숫자가 3개여도 랭크 1이다. 랭크는 숫자 개수가 아니라 겹 수다.",
+      trap: "`[1, 2, 3]` 은 선형대수로는 3차원 벡터(ℝ³)지만 랭크는 1이다. '3차원'이 축 개수인지 축 길이인지 먼저 가린다.",
     },
     {
       id: "shape", t: "shape = 겹마다 몇 칸인가",
-      key: "바깥 겹부터 안쪽으로, 겹마다 칸 수를 적은 것이 `shape` 다.",
+      key: "`shape[k]` = ==k번 축 인덱스가 가질 수 있는 값의 개수==(0 ~ shape[k]−1). 바깥 겹이 0번 축이다.",
       ex: `
 [[5, 78, 2],
  [6, 79, 3]]      →  shape (2, 3)
@@ -106,20 +114,45 @@ bool     →  True / False          # 마스크`,
       trap: "소스코드의 `(None, 28, 28)` 에서 `None` 은 '배치 크기는 아직 모른다'는 뜻이다.",
     },
     {
-      id: "real-shapes", t: "shape 를 보면 데이터 종류가 보인다",
-      key: "랭크가 곧 데이터 종류다. 맨 앞은 언제나 샘플 수.",
-      ex: `
-(samples, features)                         →  표 · 벡터     # (1000, 8)
-(samples, timesteps, features)              →  시계열 · 문장  # (250, 390, 3)
-(samples, height, width, channels)          →  이미지        # (128, 256, 256, 3)
-(samples, frames, height, width, channels)  →  비디오        # (4, 240, 144, 256, 3)`,
+      id: "real-shapes", t: "shape 를 보면 데이터 종류와 받을 층이 보인다",
+      key: "축 하나 = 샘플 안에서 ==순서나 이웃이 뜻을 갖는 방향== 하나. 그 방향이 몇 개냐가 랭크를, 랭크가 받을 층을 정한다.",
+      fig: `
+<table>
+  <tr><th>shape</th><th>데이터</th><th>이 축들이 생기는 조건</th><th>받는 층</th></tr>
+  <tr><td><code>(samples, features)</code></td><td>표 · 벡터</td><td>특성 순서를 섞어도 뜻이 같다 → 위치 축이 없다</td><td><code>Dense</code></td></tr>
+  <tr><td><code>(samples, timesteps, features)</code></td><td>시계열 · 문장</td><td>순서가 뜻을 바꾼다 → 시간 축 1개<br>한 시점에 숫자가 여러 개 → 특성 축</td><td><code>LSTM</code> · <code>Conv1D</code> · 트랜스포머</td></tr>
+  <tr><td><code>(samples, height, width, channels)</code></td><td>이미지</td><td>위아래 · 좌우 이웃이 뜻을 갖는다 → 공간 축 2개<br>한 점에 색이 여러 개 → 채널 축</td><td><code>Conv2D</code></td></tr>
+  <tr><td><code>(samples, frames, height, width, channels)</code></td><td>비디오</td><td>이미지 조건 + 장면 순서 → 시간 축 1개 더</td><td><code>Conv3D</code></td></tr>
+</table>
+<p style="margin:10px 0 0">맨 앞 <code>samples</code> 는 데이터가 아니라 묶음 축이다. 샘플 하나의 랭크 = 위 표의 랭크 − 1.</p>`,
       code: [
-        [String.raw`x.shape   # (1000, 8)`, "집 1000채, 집마다 숫자 8개"],
-        [String.raw`x.shape   # (32, 100)`, "문장 32개, 문장마다 단어 번호 100개"],
-        [String.raw`x.shape   # (32, 100, 256)`, "문장 32개 × 단어 100개 × 단어마다 숫자 256개"],
-        [String.raw`x.shape   # (32, 224, 224, 3)`, "224×224 컬러 이미지 32장"],
+        [String.raw`x.shape   # (1000, 8)`, "집 1000채, 집마다 숫자 8개 → 랭크 2"],
+        [String.raw`x.shape   # (32, 100, 256)`, "문장 32개 × 단어 100개 × 단어마다 숫자 256개 → 랭크 3"],
+        [String.raw`x.shape   # (32, 224, 224, 3)`, "224×224 컬러 이미지 32장 → 랭크 4"],
+        [String.raw`x.shape   # (32, 3, 224, 224)`, "같은 이미지를 파이토치 순서로. 채널이 앞에 온다"],
       ],
-      trap: "파이토치는 이미지 채널을 앞에 둔다: `(samples, channels, height, width)`.",
+      trap: "이미지를 `(samples, 784)` 로 펴면 `Dense` 에 들어가지만, 공간 축이 사라져 이웃 정보는 버려진다.",
+    },
+    {
+      id: "sentence-shape", t: "문장이 랭크 3인 이유 = 단어 번호 → 단어 벡터",
+      key: "단어 ==순서==가 뜻이라 시간 축이 생기고, 임베딩이 단어 번호 하나를 ==실수 256개 벡터==로 바꿔 특성 축이 하나 더 붙는다.",
+      ex: `
+"I love you"                  # 문장 1개
+→  [12, 7, 33]                # 단어 번호 3개. (3,)
+→  [[0.1, ..., 0.4],          # 단어마다 실수 256개
+    [0.9, ..., 0.2],
+    [0.3, ..., 0.7]]          # (3, 256)
+
+문장 32개를 길이 100으로 맞추면
+번호만      →  (32, 100)        # 랭크 2
+임베딩 후   →  (32, 100, 256)   # (samples, timesteps, features)`,
+      code: [
+        [String.raw`from keras import layers`, ""],
+        [String.raw`ids = np.array([[12, 7, 33]])`, "문장 1개, 단어 번호 3개 → `(1, 3)`"],
+        [String.raw`emb = layers.Embedding(input_dim=10000, output_dim=256)`, "단어 10000종, 단어마다 256칸짜리 벡터 표"],
+        [String.raw`emb(ids).shape`, "번호마다 표의 한 줄을 꺼낸다 → `(1, 3, 256)`"],
+      ],
+      trap: "길이가 다른 문장은 한 텐서에 못 담는다. 패딩(0 채우기)이나 자르기로 `timesteps` 를 맞춰야 랭크 3이 된다.",
     },
     {
       id: "slice", t: "슬라이싱 = 축마다 범위를 고른다",

@@ -172,10 +172,19 @@ LAB.add({
   id: "activation", g: "learn", name: "활성화 함수", en: "Activation function",
   one: "층의 계산 끝에 칸마다 통과시키는 함수. 층을 꺾고, 출력의 범위를 정한다.",
   needs: ["dense"],
+  ctx: {
+    key: "활성화는 ==순전파 안에서, 층의 `W·x + b` 계산 바로 뒤==에 걸린다. 중간층에서는 층을 꺾고, 마지막 층에서는 출력의 범위를 정한다.",
+    fig: LOOP({ hi: ["forward"], note: { forward: "층 → 활성화 반복" } }) +
+      "<p>순전파 한 번을 펼치면 층마다 계산 뒤에 활성화가 하나씩 붙어 있다.</p>" +
+      FLOW([{ t: "x", plain: true }, { t: "Dense", s: "W·x + b" }, { t: "relu", hi: true }, { t: "Dense", s: "W·x + b" }, { t: "softmax", hi: true }, { t: "예측", plain: true }]),
+  },
   mods: [
     {
       id: "relu", t: "relu = 음수는 0, 양수는 그대로",
       key: "==중간층의 기본값==이다. 칸마다 `max(x, 0)`.",
+      fig: PLOT({ x: [-4, 4], y: [-1, 4], w: 460, h: 240,
+        fns: [{ f: x => Math.max(x, 0), label: "relu(x) = max(x, 0)", at: 1.2, dx: 14, dy: 22, anchor: "start" }],
+        pts: [{ x: -2, y: 0, label: "relu(−2) = 0", dx: 0, dy: -11, anchor: "middle" }, { x: 3, y: 3, label: "relu(3) = 3", dx: -10, dy: -4, anchor: "end" }] }),
       ex: `
 relu([6, -2])           →  [6, 0]
 relu([-3, 0, 0.5, 4])   →  [0, 0, 0.5, 4]`,
@@ -189,6 +198,9 @@ relu([-3, 0, 0.5, 4])   →  [0, 0, 0.5, 4]`,
     {
       id: "sigmoid", t: "sigmoid = 아무 숫자 → 0~1",
       key: "`1 / (1 + e^-x)`. 클수록 1에, 작을수록 0에 붙는다. ==확률 하나==로 읽는다.",
+      fig: PLOT({ x: [-6, 6], y: [0, 1], w: 500, h: 240, xt: [-6, -4, -2, 0, 2, 4, 6], yt: [0, 0.5, 1],
+        fns: [{ f: x => 1 / (1 + Math.exp(-x)), label: "sigmoid(x)", at: 5.8, dy: 18 }],
+        pts: [{ x: 0, y: 0.5, label: "(0, 0.5)" }, { x: 2, y: 0.88, label: "(2, 0.88)", dy: 18 }, { x: -2, y: 0.12, label: "(−2, 0.12)", dx: -9, dy: -8, anchor: "end" }] }),
       ex: `
 sigmoid(-5)  →  0.007
 sigmoid(-2)  →  0.12
@@ -207,6 +219,9 @@ sigmoid(2) + sigmoid(-2) = 0.88 + 0.12  →  1`,
     {
       id: "tanh", t: "tanh = 아무 숫자 → -1~1",
       key: "sigmoid 와 같은 S 모양인데 ==범위가 -1~1==이고 0 이 0 으로 간다.",
+      fig: PLOT({ x: [-4, 4], y: [-1, 1], w: 500, h: 250, yt: [-1, -0.5, 0, 0.5, 1],
+        fns: [{ f: Math.tanh, label: "tanh", at: 1.3, dx: -10, dy: -2 }, { f: x => 1 / (1 + Math.exp(-x)), label: "sigmoid", at: -1.6, dy: -10 }],
+        pts: [{ x: 0, y: 0, label: "tanh(0) = 0", dy: 18 }, { x: 0, y: 0.5, label: "sigmoid(0) = 0.5", hi: false, dx: -9, dy: -8, anchor: "end" }] }),
       ex: `
 tanh(-2)  →  -0.96
 tanh(-1)  →  -0.76
@@ -222,13 +237,15 @@ tanh( 2)  →   0.96`,
     {
       id: "softmax", t: "softmax = 점수 여러 개 → 합이 1인 확률",
       key: "큰 점수가 큰 확률을 갖고, ==전부 더하면 1==이다. 여러 클래스 중 하나를 고를 때 쓴다.",
+      fig: ROW(BARS({ v: [2, 1, 0], labels: ["0번", "1번", "2번"], cap: "점수", dec: 0, max: 2.6 }), "softmax →",
+        BARS({ v: [0.67, 0.24, 0.09], labels: ["0번", "1번", "2번"], hi: [0], cap: "확률 · 합 1", max: 1 })),
       ex: `
 softmax([2, 1, 0])  →  [0.67, 0.24, 0.09]     # 합 = 1
 softmax([1, 1, 1])  →  [0.33, 0.33, 0.33]     # 같은 점수면 똑같이
 softmax([0, 0])     →  [0.5, 0.5]`,
       code: [
         [String.raw`layers.Dense(10, activation="softmax")`, "출력 (배치, 10). 줄마다 합이 1"],
-        [String.raw`probs = model(batch)`, "(128, 784) → (128, 10)"],
+        [String.raw`probs = model.predict(batch)`, "(128, 784) → (128, 10). 넘파이 배열로 돌려준다"],
         [String.raw`probs[0].sum()`, "→ `1.0`  0번 그림의 확률 10개의 합"],
         [String.raw`probs[0].argmax()`, "가장 큰 확률의 위치 = 모델이 고른 숫자"],
       ],
@@ -237,6 +254,9 @@ softmax([0, 0])     →  [0.5, 0.5]`,
     {
       id: "softmax-steps", t: "softmax 손계산 = e 제곱하고, 합으로 나눈다",
       key: "① 칸마다 `e^x` ② 전체 합으로 나눈다. `e^x` 는 항상 양수라 음수 점수도 확률이 된다.",
+      fig: ROW(BARS({ v: [2, 1, 0], cap: "점수", dec: 0, max: 2.6, bw: 38 }), "e^x →",
+        BARS({ v: [7.39, 2.72, 1], cap: "합 11.11", max: 9, bw: 38 }), "÷ 합 →",
+        BARS({ v: [0.67, 0.24, 0.09], cap: "확률 · 합 1", max: 1, bw: 38 })),
       ex: `
 점수     [2,     1,     0   ]
 e^x    → [7.39,  2.72,  1   ]     # 합 = 11.11
@@ -276,6 +296,8 @@ softmax([3, 2, 1])  →  [0.67, 0.24, 0.09]     # 전부 +1 해도 결과가 같
     {
       id: "logits", t: "logits = 활성화를 거치기 전의 점수",
       key: "softmax·sigmoid ==직전의 날것 점수==를 로짓이라 부른다. 모델이 로짓을 내면 손실에 그렇다고 알려 준다.",
+      fig: FLOW([{ t: "Dense(10)", s: "활성화 없음" }, { t: "로짓", s: "[2, 1, 0]", hi: true }, { t: "손실", s: "from_logits=True", a: "softmax 는 손실 안에서" }]) +
+        FLOW([{ t: "Dense(10, softmax)", s: "층에서 softmax" }, { t: "확률", s: "[0.67, 0.24, 0.09]" }, { t: "손실", s: "from_logits=False", a: "그대로 받는다" }]),
       ex: `
 logits  [2, 1, 0]            # 합이 1이 아니다. 음수도 된다
    ↓ softmax

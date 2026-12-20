@@ -636,6 +636,10 @@ LAB.add({
   id: "callback", g: "keras", name: "콜백", en: "Callbacks",
   one: "훈련 도중 정해진 시점마다 불려서 멈추고, 저장하고, 기록하는 객체.",
   needs: ["compile-fit"],
+  ctx: {
+    key: "`fit` 이 루프의 ==정해진 지점마다== 콜백의 메서드를 부른다. 가장 많이 쓰는 지점은 검증이 끝난 직후의 `on_epoch_end` 다.",
+    fig: LOOP({ hi: ["cb"], hooks: true }),
+  },
   mods: [
     {
       id: "what", t: "콜백 = fit 이 정해진 시점마다 부르는 객체",
@@ -663,6 +667,9 @@ epochs=10  →  에포크 끝 호출 10번`,
     {
       id: "timing", t: "메서드 이름이 곧 불리는 시점이다",
       key: "`on_epoch_end` 는 ==에포크마다 한 번==, `on_train_batch_end` 는 ==배치마다 한 번== 불린다.",
+      fig: LOOP({ hi: ["cb"], title: "model.fit(훈련 1000개, batch_size=100, epochs=3, 검증 200개)",
+        epochT: "에포크 루프 · 3번 반복", batchT: "배치 루프 · 에포크마다 10번 (1000 ÷ 100)", note: { val: "on_test_batch_end ×6" },
+        hooks: { on_train_begin: 1, on_epoch_begin: 3, on_train_batch_begin: 30, on_train_batch_end: 30, on_epoch_end: 3, on_train_end: 1 } }),
       ex: `
 훈련 1000개 · 배치 100 · 3 에포크 · 검증 200개
 
@@ -684,6 +691,10 @@ on_train_end        →  1번`,
     {
       id: "early-stopping", t: "EarlyStopping = patience 번 연속 못 깨면 멈춘다",
       key: "`monitor` 로 지켜볼 숫자를 고르고, ==최고 기록을 patience 에포크 연속 못 깨면== 훈련을 멈춘다.",
+      fig: PLOT({ x: [0.5, 10.5], y: [0.265, 0.32], w: 560, h: 240, xl: "에포크", yl: "val_loss", xt: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], yt: [[0.27, "0.27"], [0.28, "0.28"], [0.29, "0.29"], [0.30, "0.30"], [0.31, "0.31"]],
+        fns: [{ f: [[1, 0.30], [2, 0.28], [3, 0.29], [4, 0.31]] }], vl: [{ v: 4.5, label: "여기서 멈춤 · 5~10번째는 돌지 않는다" }],
+        pts: [{ x: 1, y: 0.30, hi: false }, { x: 2, y: 0.28, label: "최저 0.28", dx: 0, dy: 20, anchor: "middle" },
+          { x: 3, y: 0.29, label: "못 깸 · 1", hi: false, dx: 8, dy: 16 }, { x: 4, y: 0.31, label: "못 깸 · 2", hi: false, dx: -10, dy: -4, anchor: "end" }] }),
       ex: `
 monitor="val_loss", patience=2
 
@@ -705,6 +716,10 @@ epochs=10 이어도 5~10번째는 돌지 않는다`,
     {
       id: "checkpoint", t: "ModelCheckpoint = 가장 좋았던 모델을 파일로",
       key: "에포크 끝마다 저장하되, `save_best_only=True` 면 ==monitor 가 최고 기록일 때만== 덮어쓴다.",
+      fig: PLOT({ x: [0.5, 4.5], y: [0.265, 0.32], w: 460, h: 230, xl: "에포크", yl: "val_loss", xt: [1, 2, 3, 4], yt: [[0.27, "0.27"], [0.28, "0.28"], [0.29, "0.29"], [0.30, "0.30"], [0.31, "0.31"]],
+        fns: [{ f: [[1, 0.30], [2, 0.28], [3, 0.29], [4, 0.31]] }],
+        pts: [{ x: 1, y: 0.30, label: "저장", dx: 0, dy: -11, anchor: "middle" }, { x: 2, y: 0.28, label: "저장 · 파일에 남는 모델", dx: 0, dy: 20, anchor: "middle" },
+          { x: 3, y: 0.29, label: "건너뜀", hi: false, dx: 8, dy: 16 }, { x: 4, y: 0.31, label: "건너뜀", hi: false, dx: -10, dy: -4, anchor: "end" }] }),
       ex: `
 val_loss  0.30  →  저장
           0.28  →  저장 (덮어쓴다)
@@ -751,6 +766,8 @@ on_batch_end 의 logs 에는 val_ 이 없다                  # 검증은 에포
     {
       id: "tensorboard", t: "TensorBoard = 곡선을 브라우저로 본다",
       key: "손실 · 지표를 ==로그 폴더에 기록==하고, 별도 프로그램 `tensorboard` 가 그 폴더를 읽어 그래프로 보여 준다.",
+      fig: FLOW([{ t: "fit", s: "TensorBoard 콜백" }, { t: "로그 폴더", s: "loss · val_loss", hi: true, a: "에포크마다 기록" },
+        { t: "tensorboard", s: "별도 프로그램", a: "읽는다" }, { t: "브라우저", s: "곡선", a: "그린다" }]),
       ex: `
 fit (10 에포크)               →  로그 폴더에 loss · val_loss 점 10개씩
 tensorboard --logdir 로그폴더  →  브라우저에 곡선 2개`,

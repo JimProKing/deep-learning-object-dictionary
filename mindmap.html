@@ -270,7 +270,7 @@ function panel() {
     const m = sel.m, o = sel.o, g = LAB.group(o.g);
     P.innerHTML = "<div style='--gc:" + g.color + "'><span class='back' data-o='" + o.id + "'>← " + o.name + "</span>" +
       "<h2 style='font-size:23px;margin-top:8px'>" + fmt(m.t) + "</h2><p>" + fmt(m.key) + "</p>" +
-      (m.ex ? "<div class='ex'>" + fmtEx(m.ex) + "</div>" : "") + (m.fig ? "<div class='fig'>" + m.fig + "</div>" : "") +
+      (m.fig ? "<div class='fig'>" + m.fig + "</div>" : "") + (m.ex ? "<div class='ex'>" + fmtEx(m.ex) + "</div>" : "") +
       (m.trap ? "<p class='trap'><b>착각 주의</b>" + fmt(m.trap) + "</p>" : "") +
       "<a class='go' href='lab.html#" + o.id + "--" + m.id + "'>코드와 함께 보기 →</a></div>";
     return;

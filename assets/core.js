@@ -126,20 +126,200 @@ function M(a, opt) {
     "<td" + (hi.includes(i + "," + j) ? " class='hi'" : "") + ">" + esc(v) + "</td>").join("") + "</tr>").join("");
   return "<span class='mx " + (opt.cls || "") + "'><table>" + tr + "</table>" + (opt.cap ? "<em>" + esc(opt.cap) + "</em>" : "") + "</span>";
 }
+/* 대괄호를 겹(축)마다 다른 색으로 칠한다.  BRK("[[1, 2], [3, 4]]")  가장 바깥 겹 = d1 = 0번 축 */
+function BRK(s) {
+  let d = 0;
+  return "<code class='brk'>" + esc(s).replace(/[\[\]]/g, c =>
+    c === "[" ? "<b class='d" + (++d) + "'>[</b>" : "<b class='d" + (d--) + "'>]</b>") + "</code>";
+}
 /* 가로로 늘어놓기.  ROW(M(..), "+", M(..), "=", M(..)) */
 function ROW() {
   return "<div class='mrow'>" + [].map.call(arguments, x =>
     /^</.test(x) ? x : "<span class='op'>" + esc(x) + "</span>").join("") + "</div>";
 }
 
+/* ---------- 그림 도우미: 인라인 SVG 문자열을 돌려주는 순수 함수 (DOM 을 건드리지 않는다) ----------
+   공통: 폭 640 이하 · 글자와 선은 currentColor · 강조는 그룹색 var(--gc) · viewBox 로 줄어든다 */
+let FIG_N = 0;
+const FIG_DASH = ["", "7 4", "2 4"];                       // 곡선 구분: 실선(강조색) · 파선 · 점선
+const r1 = v => Math.round(v * 10) / 10;
+function tw(s, px) { let n = 0; for (const ch of String(s)) n += ch.charCodeAt(0) > 0x2e7f ? 1 : .6; return n * px; }
+function SVG(w, h, body, alt) {
+  return "<svg viewBox='0 0 " + w + " " + h + "' width='" + w + "' role='img' aria-label='" + esc(alt || "그림").replace(/'/g, "&#39;") + "'>" +
+    "<g fill='currentColor' font-size='13'>" + body + "</g></svg>";
+}
+function ARW(x1, y1, x2, y2, c) {
+  const a = Math.atan2(y2 - y1, x2 - x1), s = 8, col = c || "currentColor";
+  const p = (d, t) => r1(x2 - d * Math.cos(a) + t * Math.sin(a)) + "," + r1(y2 - d * Math.sin(a) - t * Math.cos(a));
+  return "<line x1='" + r1(x1) + "' y1='" + r1(y1) + "' x2='" + r1(x2 - 5 * Math.cos(a)) + "' y2='" + r1(y2 - 5 * Math.sin(a)) + "' style='stroke:" + col + "' stroke-width='1.7'/>" +
+    "<polygon points='" + r1(x2) + "," + r1(y2) + " " + p(s, s * .5) + " " + p(s, -s * .5) + "' style='fill:" + col + "'/>";
+}
+function figBox(x, y, w, h, t, s, hi, o) {   // 상자 하나: 제목 t, 작은 글 s, hi 면 그룹색
+  o = o || {};
+  return "<rect x='" + r1(x) + "' y='" + r1(y) + "' width='" + r1(w) + "' height='" + h + "' rx='7' style='" +
+    (hi ? "fill:var(--gc);fill-opacity:.26;stroke:var(--gc)" : "fill:none;stroke:currentColor") + "' stroke-width='" + (hi ? 2.6 : 1.5) + "'" + (o.dash ? " stroke-dasharray='5 4'" : "") + "/>" +
+    "<text x='" + r1(x + w / 2) + "' y='" + r1(y + (s ? h / 2 - 3 : h / 2 + 5)) + "' text-anchor='middle' font-size='14' font-weight='700'>" + esc(t) + "</text>" +
+    (s ? "<text x='" + r1(x + w / 2) + "' y='" + r1(y + h / 2 + 14) + "' text-anchor='middle' font-size='11.5' opacity='.8'>" + esc(s) + "</text>" : "");
+}
+
+/* 함수 그래프.
+   PLOT({ x:[-6,6], y:[0,1], fns:[{f:x=>..., label:"sigmoid", at:3}], pts:[{x:0,y:.5,label:"(0, 0.5)"}],
+          xt:[..], yt:[..], hl:[0.5], vl:[0], xl:"x", yl:"y", w:520, h:260 })
+   fns[].f 는 함수이거나 [[x,y],...] 점 목록(dots:true 면 점도 찍고, arrow:true 면 점 사이를 화살표로 잇는다).
+   눈금 xt · yt 의 항목은 숫자 또는 [값, "글자"]. pts[].hi:false 면 빈 점. */
+function PLOT(o) {
+  const W = o.w || 520, H = o.h || 250, L = 46, R = 18, T = 16, B = o.xl ? 46 : 30;
+  const x0 = o.x[0], x1 = o.x[1], y0 = o.y[0], y1 = o.y[1], pw = W - L - R, ph = H - T - B;
+  const X = x => r1(L + (x - x0) / (x1 - x0) * pw), Y = y => r1(T + (y1 - y) / (y1 - y0) * ph);
+  const id = "fp" + (++FIG_N);
+  const ticks = (a, b) => { const st = b - a <= 2 ? .5 : Math.ceil((b - a) / 8), out = []; for (let v = Math.ceil(a / st) * st; v <= b + 1e-9; v += st) out.push(r1(v)); return out; };
+  const tv = t => Array.isArray(t) ? t : [t, String(t).replace("-", "−")];
+  let s = "";
+  (o.xt || ticks(x0, x1)).map(tv).forEach(([v, lab]) => {
+    s += "<line x1='" + X(v) + "' y1='" + T + "' x2='" + X(v) + "' y2='" + (T + ph) + "' stroke='currentColor' opacity='.1'/>" +
+      "<text x='" + X(v) + "' y='" + (T + ph + 17) + "' text-anchor='middle' font-size='12'>" + esc(lab) + "</text>";
+  });
+  (o.yt || ticks(y0, y1)).map(tv).forEach(([v, lab]) => {
+    s += "<line x1='" + L + "' y1='" + Y(v) + "' x2='" + (L + pw) + "' y2='" + Y(v) + "' stroke='currentColor' opacity='.1'/>" +
+      "<text x='" + (L - 7) + "' y='" + (Y(v) + 4) + "' text-anchor='end' font-size='12'>" + esc(lab) + "</text>";
+  });
+  if (y0 < 0 && y1 > 0) s += "<line x1='" + L + "' y1='" + Y(0) + "' x2='" + (L + pw) + "' y2='" + Y(0) + "' stroke='currentColor' opacity='.5'/>";
+  if (x0 < 0 && x1 > 0) s += "<line x1='" + X(0) + "' y1='" + T + "' x2='" + X(0) + "' y2='" + (T + ph) + "' stroke='currentColor' opacity='.5'/>";
+  s += "<path d='M" + L + " " + T + "V" + (T + ph) + "H" + (L + pw) + "' fill='none' stroke='currentColor' stroke-width='1.5'/>";
+  const ref = (v, hz) => { const q = typeof v === "object" ? v : { v }; const a = hz ? Y(q.v) : X(q.v);
+    return "<line " + (hz ? "x1='" + L + "' x2='" + (L + pw) + "' y1='" + a + "' y2='" + a : "y1='" + T + "' y2='" + (T + ph) + "' x1='" + a + "' x2='" + a) + "' stroke='currentColor' stroke-dasharray='4 4' opacity='.55'/>" +
+      (q.label ? "<text " + (hz ? "x='" + (L + pw - 4) + "' y='" + (a - 5) + "' text-anchor='end'" : "x='" + (a + 5) + "' y='" + (T + 13) + "'") + " font-size='12' opacity='.85'>" + esc(q.label) + "</text>" : ""); };
+  (o.hl || []).forEach(v => s += ref(v, true));
+  (o.vl || []).forEach(v => s += ref(v, false));
+  s += "<clipPath id='" + id + "'><rect x='" + L + "' y='" + (T - 2) + "' width='" + pw + "' height='" + (ph + 4) + "'/></clipPath>";
+  (o.fns || []).forEach((fn, i) => {
+    const col = fn.c || (i ? "currentColor" : "var(--gc)"), span = y1 - y0;
+    let P = fn.f;
+    if (typeof P === "function") { P = []; for (let k = 0; k <= 120; k++) { const x = x0 + (x1 - x0) * k / 120, y = fn.f(x); P.push(isFinite(y) ? [x, Math.max(y0 - span, Math.min(y1 + span, y))] : null); } }
+    let d = "", pen = false;
+    P.forEach(p => { if (!p) { pen = false; return; } d += (pen ? "L" : "M") + X(p[0]) + " " + Y(p[1]); pen = true; });
+    if (fn.arrow) for (let k = 1; k < P.length; k++) s += ARW(+X(P[k - 1][0]), +Y(P[k - 1][1]), +X(P[k][0]), +Y(P[k][1]), col);
+    else s += "<path d='" + d + "' fill='none' style='stroke:" + col + "' stroke-width='" + (i ? 2 : 3) + "' stroke-linejoin='round'" +
+      ((fn.dash != null ? fn.dash : FIG_DASH[i % 3]) ? " stroke-dasharray='" + (fn.dash != null ? fn.dash : FIG_DASH[i % 3]) + "'" : "") + " clip-path='url(#" + id + ")'/>";
+    if (fn.dots) P.forEach(p => p && (s += "<circle cx='" + X(p[0]) + "' cy='" + Y(p[1]) + "' r='4' style='fill:" + col + "'/>"));
+    if (fn.label) {
+      const ax = fn.at != null ? fn.at : x1, ay = typeof fn.f === "function" ? fn.f(ax) : P[P.length - 1][1];
+      s += "<text x='" + (X(ax) + (fn.dx || 0)) + "' y='" + (Y(Math.max(y0, Math.min(y1, ay))) + (fn.dy != null ? fn.dy : -9)) + "' text-anchor='" + (fn.anchor || "end") + "' font-size='13.5' font-weight='700' style='fill:" + col + "'>" + esc(fn.label) + "</text>";
+    }
+  });
+  (o.pts || []).forEach(p => {
+    s += "<circle cx='" + X(p.x) + "' cy='" + Y(p.y) + "' r='5' style='" + (p.hi === false ? "fill:#fff;stroke:currentColor" : "fill:var(--gc);stroke:currentColor") + "' stroke-width='1.5'/>" +
+      (p.label ? "<text x='" + (X(p.x) + (p.dx != null ? p.dx : 9)) + "' y='" + (Y(p.y) + (p.dy != null ? p.dy : 5)) + "' text-anchor='" + (p.anchor || "start") + "' font-size='12.5' font-weight='600'>" + esc(p.label) + "</text>" : "");
+  });
+  if (o.xl) s += "<text x='" + (L + pw / 2) + "' y='" + (H - 8) + "' text-anchor='middle' font-size='12.5'>" + esc(o.xl) + "</text>";
+  if (o.yl) s += "<text x='" + (L + 6) + "' y='" + (T + 12) + "' font-size='12.5'>" + esc(o.yl) + "</text>";
+  return SVG(W, H, s, o.alt || (o.fns || []).map(f => f.label).filter(Boolean).join(" · ") + " 그래프");
+}
+
+/* 막대 그래프.  BARS({ v:[0.67,0.24,0.09], labels:["0번","1번","2번"], hi:[0], cap:"확률 (합 1)", max:1 })
+   음수 값은 기준선 아래로 그린다. dec = 소수 자릿수(기본 2). */
+function BARS(o) {
+  const n = o.v.length, bw = o.bw || 46, gap = 16, L = 14, W = o.w || L * 2 + n * bw + (n - 1) * gap, T = 22, capH = o.cap ? 20 : 0, ph = (o.h || 170) - T - 22 - capH, H = T + ph + 22 + capH;
+  const hi = o.hi || [], mx = Math.max(o.max || 0, ...o.v, 1e-9), mn = Math.min(o.min || 0, ...o.v, 0), dec = o.dec != null ? o.dec : 2;
+  const lo = mn < 0 ? 16 : 0, Y = v => T + (mx - v) / (mx - mn) * (ph - lo), x0 = (W - (n * bw + (n - 1) * gap)) / 2;
+  let s = "<line x1='4' y1='" + r1(Y(0)) + "' x2='" + (W - 4) + "' y2='" + r1(Y(0)) + "' stroke='currentColor' stroke-width='1.5'/>";
+  o.v.forEach((v, i) => {
+    const x = x0 + i * (bw + gap), ya = Y(Math.max(v, 0)), yb = Y(Math.min(v, 0)), h = Math.max(yb - ya, 1.5);
+    s += "<rect x='" + r1(x) + "' y='" + r1(ya) + "' width='" + bw + "' height='" + r1(h) + "' style='fill:var(--gc);fill-opacity:" + (hi.includes(i) ? 1 : .32) + ";stroke:currentColor' stroke-width='1.5'/>" +
+      "<text x='" + r1(x + bw / 2) + "' y='" + r1(v < 0 ? yb + 14 : ya - 5) + "' text-anchor='middle' font-size='12.5' font-weight='700'>" + esc(String(+v.toFixed(dec)).replace("-", "−")) + "</text>" +
+      (o.labels ? "<text x='" + r1(x + bw / 2) + "' y='" + (T + ph + 16) + "' text-anchor='middle' font-size='12'>" + esc(o.labels[i]) + "</text>" : "");
+  });
+  if (o.cap) s += "<text x='" + W / 2 + "' y='" + (H - 4) + "' text-anchor='middle' font-size='12.5' font-weight='600' opacity='.8'>" + esc(o.cap) + "</text>";
+  return SVG(W, H, s, o.cap || "막대 그래프");
+}
+
+/* 흐름도: 상자와 화살표.  FLOW(["입력", {t:"Dense", s:"W·x + b"}, {t:"relu", hi:true}], {dir:"h"})
+   항목: 문자열 또는 {t:제목, s:작은 글, hi:강조, plain:테두리 없음, dash:점선 테두리, a:"들어오는 화살표 위 글자"}. dir "v" 는 세로. */
+function FLOW(items, o) {
+  o = o || {};
+  const it = items.map(x => typeof x === "string" ? { t: x } : x), v = o.dir === "v";
+  it.forEach(b => { b.w = Math.max(tw(b.t, 14), b.s ? tw(b.s, 11.5) : 0) + (b.plain ? 6 : 26); b.h = b.s ? 50 : 36; });
+  const bh = Math.max(...it.map(b => b.h)), bwMax = Math.max(...it.map(b => b.w));
+  let s = "", p = 2, W, H;
+  it.forEach((b, i) => {
+    if (i) { const g = v ? 30 : Math.max(34, b.a ? tw(b.a, 11.5) + 16 : 0);
+      if (v) { s += ARW(2 + bwMax / 2, p + 3, 2 + bwMax / 2, p + g - 3) + (b.a ? "<text x='" + (bwMax / 2 + 12) + "' y='" + (p + g / 2 + 4) + "' font-size='11.5' opacity='.85'>" + esc(b.a) + "</text>" : ""); }
+      else { s += ARW(p + 4, 12 + bh / 2, p + g - 4, 12 + bh / 2) + (b.a ? "<text x='" + r1(p + g / 2) + "' y='" + (12 + bh / 2 - 8) + "' text-anchor='middle' font-size='11.5' opacity='.85'>" + esc(b.a) + "</text>" : ""); }
+      p += g; }
+    const x = v ? 2 + (bwMax - b.w) / 2 : p, y = v ? p : 12 + (bh - b.h) / 2;
+    s += b.plain ? "<text x='" + r1(x + b.w / 2) + "' y='" + r1(y + b.h / 2 + 5) + "' text-anchor='middle' font-size='14' font-weight='600' style='font-family:var(--mono)'>" + esc(b.t) + "</text>"
+      : figBox(x, y, b.w, b.h, b.t, b.s, b.hi, b);
+    p += v ? b.h : b.w;
+  });
+  if (v) { W = bwMax + 4 + Math.max(0, ...it.map(b => b.a ? tw(b.a, 11.5) + 14 - bwMax / 2 + 12 : 0)); H = p + 2; } else { W = p + 2; H = bh + 24; }
+  return SVG(Math.ceil(W), Math.ceil(H), s, o.alt || it.map(b => b.t).join(" → "));
+}
+
+/* 훈련 루프 구조도: fit ⊃ 에포크 루프 ⊃ 배치 루프(train_step 5단계) + 에포크 끝(검증 → 콜백).
+   LOOP({ hi:["loss"], note:{loss:"틀린 정도를 숫자 하나로"}, hooks:true, grad:true, title:"model.fit(...)" })
+   hi 에 쓸 수 있는 이름: fit · epoch · batch · forward · loss · backward · update · metrics · val · cb
+   hooks: true 면 콜백 훅이 불리는 지점을 표시한다. {on_epoch_end:3, ...} 처럼 주면 호출 횟수(×3)도 적는다.
+   grad: true 면 기울기가 흐르는 구간과 흐르지 않는 단계(지표)를 구분해 그린다. */
+function LOOP(o) {
+  o = o || {};
+  const hi = o.hi || [], note = o.note || {}, hk = o.hooks, cnt = typeof hk === "object" ? hk : {}, on = k => hi.includes(k);
+  const steps = [["forward", "순전파", "예측을 낸다"], ["loss", "손실", "틀린 정도"], ["backward", "역전파", "기울기 계산"], ["update", "옵티마이저", "가중치 갱신"], ["metrics", "지표 갱신", "정확도 등"]];
+  const frame = (x, y, w, h, k, t) => "<rect x='" + x + "' y='" + y + "' width='" + w + "' height='" + h + "' rx='10' style='" + (on(k) ? "fill:var(--gc);fill-opacity:.08;stroke:var(--gc)" : "fill:none;stroke:currentColor") + "' stroke-width='" + (on(k) ? 2.6 : 1.5) + "'/>" +
+    "<text x='" + (x + 12) + "' y='" + (y + 20) + "' font-size='13' font-weight='700'>" + esc(t) + "</text>";
+  const pill = (name, xr, y) => { if (!hk) return ""; const t = name + (cnt[name] != null ? " ×" + cnt[name] : ""), w = tw(t, 11.5) + 16;
+    return "<rect x='" + r1(xr - w) + "' y='" + y + "' width='" + r1(w) + "' height='19' rx='9.5' style='fill:var(--gc);fill-opacity:.2;stroke:var(--gc)' stroke-width='1.5'/>" +
+      "<text x='" + r1(xr - w / 2) + "' y='" + (y + 13.5) + "' text-anchor='middle' font-size='11.5' font-weight='700' style='font-family:var(--mono)'>" + esc(t) + "</text>"; };
+  const sw = 100, sg = 18, sx = 34, sy = 100, sh = 50;
+  let s = "", y = sy + sh + 8;
+  steps.forEach(([k, t, sub], i) => {
+    const x = sx + i * (sw + sg);
+    s += figBox(x, sy, sw, sh, t, note[k] || sub, on(k));
+    if (i) s += ARW(x - sg + 2, sy + sh / 2, x - 2, sy + sh / 2);
+  });
+  if (o.grad) {
+    const xa = sx, xb = sx + 2 * sw + sg, xm = sx + 4 * (sw + sg);
+    s += "<path d='M" + xb + " " + (y + 4) + "v8H" + xa + "v-8' fill='none' style='stroke:var(--gc)' stroke-width='2'/>" + ARW(xa + 30, y + 12, xa + 8, y + 12, "var(--gc)") +
+      "<text x='" + (xa + xb) / 2 + "' y='" + (y + 28) + "' text-anchor='middle' font-size='11.5' font-weight='700'>역전파가 거슬러 가는 구간 · 미분할 수 있어야 한다</text>" +
+      "<text x='" + (xm + sw / 2) + "' y='" + (y + 16) + "' text-anchor='middle' font-size='11.5' font-weight='700' opacity='.75'>기울기 경로 밖</text>";
+    y += 34;
+  }
+  if (hk) { s += pill("on_train_batch_end", sx + 5 * sw + 4 * sg, y); y += 25; }
+  const bBot = y + 4;
+  s = frame(24, 68, 592, bBot - 68, "batch", o.batchT || "배치 루프 · 배치 하나마다 train_step 한 번") + pill("on_train_batch_begin", 608, 74) + s;
+  const ey = bBot + 12, vw = 196, cw = 214;
+  s += "<text x='36' y='" + (ey + 27) + "' font-size='13' font-weight='700'>에포크 끝</text>" + ARW(100, ey + 22, 122, ey + 22) +
+    figBox(124, ey, vw, 44, "검증", note.val || "val_loss · val 지표를 잰다", on("val")) + ARW(124 + vw + 2, ey + 22, 124 + vw + 30, ey + 22) +
+    figBox(124 + vw + 32, ey, cw, 44, "콜백 호출", note.cb || ("on_epoch_end(epoch, logs)" + (cnt.on_epoch_end != null ? " ×" + cnt.on_epoch_end : "")), on("cb"));
+  const eBot = ey + 44 + 12, H = eBot + (hk ? 34 : 10) + 2;
+  s = frame(2, 2, 636, H - 4, "fit", o.title || "model.fit(...) · 훈련 전체") + pill("on_train_begin", 628, 8) +
+    frame(13, 35, 614, eBot - 35, "epoch", o.epochT || "에포크 루프 · 훈련 데이터 전체를 한 바퀴") + pill("on_epoch_begin", 618, 41) + s +
+    (hk ? pill("on_train_end", 628, eBot + 7) : "");
+  return SVG(640, H, s, o.alt || "훈련 루프 구조도: fit 안에 에포크 루프, 그 안에 배치 루프와 train_step 다섯 단계").replace("<svg ", "<svg style='min-width:540px' ");   // 좁은 화면에서는 줄이지 않고 옆으로 민다
+}
+
+/* 객체의 '전체 구조 속 위치' 카드.  ctx: { key: "한두 문장", fig: LOOP({...}) } */
+function ctxHTML(o) {
+  if (!o.ctx) return "";
+  return "<section class='ctx' style='--gc:" + LAB.group(o.g).color + "'><h4>전체 구조 속 위치</h4>" +
+    "<p class='key'>" + fmt(o.ctx.key) + "</p>" + (o.ctx.fig ? "<div class='fig'>" + o.ctx.fig + "</div>" : "") + "</section>";
+}
+
+/* 제목 "용어 = 결론" 을 두 부분으로 나눠 그린다. " = " 이 없으면 그대로 */
+function titleHTML(t) {
+  t = String(t || "");
+  const i = t.indexOf(" = ");
+  if (i < 0 || (t.slice(0, i).match(/`/g) || []).length % 2) return fmt(t);
+  return "<span class='tk'>" + fmt(t.slice(0, i)) + "</span><span class='te'> = </span><span class='tr'>" + fmt(t.slice(i + 3)) + "</span>";
+}
+
 /* 모듈 한 장 */
 function modHTML(m, o) {
   const g = LAB.group(o.g);
   return "<article class='mod' id='" + o.id + "--" + m.id + "' style='--gc:" + g.color + "'>" +
-    "<header><span class='mno'>" + o.name + " " + m.no + "/" + o.mods.length + "</span><h3>" + fmt(m.t) + "</h3></header>" +
+    "<header><span class='mno'>" + o.name + " " + m.no + "/" + o.mods.length + "</span><h3>" + titleHTML(m.t) + "</h3></header>" +
     "<p class='key'>" + fmt(m.key) + "</p>" +
-    (m.ex ? "<div class='ex'>" + fmtEx(m.ex) + "</div>" : "") +
     (m.fig ? "<div class='fig'>" + m.fig + "</div>" : "") +
+    (m.ex ? "<div class='ex'>" + fmtEx(m.ex) + "</div>" : "") +
     codeGrid(m.code) +
     (m.trap ? "<p class='trap'><b>착각 주의</b>" + fmt(m.trap) + "</p>" : "") +
     "</article>";
