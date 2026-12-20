@@ -102,6 +102,7 @@ pre .c { color: #8a8f9c; } pre .s { color: #2c8a5c; } pre .n { color: #c2571a; }
   .mod { padding: 20px 16px; box-shadow: 3px 3px 0 var(--gc); }
   .mod h3 { font-size: 22px; }
   .mod .ex { font-size: 13.5px; }
+  .ex .exn { flex: none; white-space: nowrap; }
 }
 
 /* ---- 만든 사람: 맨 아래 문구 + 어디서나 떠 있는 연락처 ---- */

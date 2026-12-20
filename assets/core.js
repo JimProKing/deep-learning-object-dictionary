@@ -252,7 +252,8 @@ function FLOW(items, o) {
     p += v ? b.h : b.w;
   });
   if (v) { W = bwMax + 4 + Math.max(0, ...it.map(b => b.a ? tw(b.a, 11.5) + 14 - bwMax / 2 + 12 : 0)); H = p + 2; } else { W = p + 2; H = bh + 24; }
-  return SVG(Math.ceil(W), Math.ceil(H), s, o.alt || it.map(b => b.t).join(" → "));
+  const svg = SVG(Math.ceil(W), Math.ceil(H), s, o.alt || it.map(b => b.t).join(" → "));
+  return !v && W > 420 ? svg.replace("<svg ", "<svg style='min-width:" + Math.min(540, Math.round(W * 0.82)) + "px' ") : svg;
 }
 
 /* 훈련 루프 구조도: fit ⊃ 에포크 루프 ⊃ 배치 루프(train_step 5단계) + 에포크 끝(검증 → 콜백).
