@@ -83,6 +83,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .cg:hover .copy { opacity: 1; }
 pre i { font-style: normal; }
 pre .c { color: #8a8f9c; } pre .s { color: #2c8a5c; } pre .n { color: #c2571a; } pre .k { color: #8a3fc0; font-weight: 700; } pre .f { color: #1f5fbf; }
+.mod .use { margin: 16px 0 0; padding: 12px 16px 13px; background: #eef8f3; border: 1.5px solid #9fd8c4; border-left: 6px solid var(--mint); border-radius: 10px; }
+.mod .use > b { display: inline-block; font-size: 13px; color: #1f7a5c; border: 1.5px solid #1f7a5c; border-radius: 5px; padding: 1px 6px; margin-bottom: 8px; background: #fff; }
+.mod .use dl { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 18px; font-size: 15px; line-height: 1.55; }
+.mod .use dt { font-weight: 700; word-break: keep-all; }
+.mod .use dd { margin: 0; color: var(--ink2); word-break: keep-all; overflow-wrap: anywhere; }
+.mod .use code { background: #fff; }
+@media (max-width: 600px) { .mod .use dl { grid-template-columns: minmax(0, 1fr); gap: 0; } .mod .use dd { margin: 0 0 8px; } }
 .mod .trap { margin: 16px 0 0; font-size: 15.5px; color: var(--ink); padding-left: 2px; }
 .mod .trap b { color: var(--pen); margin-right: 9px; font-size: 13px; border: 1.5px solid var(--pen); border-radius: 5px; padding: 1px 6px; white-space: nowrap; }
 

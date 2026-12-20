@@ -43,6 +43,13 @@ for (const f of files) {
       if (m.key && m.key.length > 130) warn(mat + ": key 가 길다 (" + m.key.length + "자)");
       if (m.trap && m.trap.length > 120) warn(mat + ": trap 이 길다 (" + m.trap.length + "자)");
       if (m.fig != null && (typeof m.fig !== "string" || /undefined|NaN/.test(m.fig))) err(mat + ": fig 가 문자열이 아니거나 NaN · undefined 가 들어 있다");
+      if (m.use != null) {
+        if (!Array.isArray(m.use) || m.use.some(u => !Array.isArray(u) || u.length !== 2 || typeof u[0] !== "string" || typeof u[1] !== "string")) err(mat + ": use 항목은 [쓰는 곳, 설명]");
+        else {
+          if (m.use.length < 2 || m.use.length > 4) warn(mat + ": use 가 " + m.use.length + "개 (2~4개)");
+          for (const u of m.use) { if (u[0].length > 20) warn(mat + ": use 의 쓰는 곳이 길다: " + u[0]); if (u[1].length > 75) warn(mat + ": use 설명이 길다 (" + u[1].length + "자): " + u[1].slice(0, 24)); }
+        }
+      }
       if (!m.ex && !m.fig) warn(mat + ": 예시(ex)도 그림(fig)도 없음");
       if (m.ex && m.ex.trim().split("\n").length > 14) warn(mat + ": ex 가 " + m.ex.trim().split("\n").length + "줄");
       if (m.ex && m.ex.trim().split("\n").some(l => l.length > 78)) warn(mat + ": ex 에 78자를 넘는 줄");

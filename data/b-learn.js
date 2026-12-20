@@ -20,6 +20,11 @@ x @ W   = [1×1 + 2×2,  1×(-1) + 2×0]  →  [5, -1]
         [String.raw`z = x @ W + b`, "→ `[[6. -2.]]`  (1, 2) @ (2, 2) → (1, 2)"],
         [String.raw`np.maximum(z, 0.)`, "relu → `[[6. 0.]]`"],
       ],
+      use: [
+        ["분류기 머리", "컨브넷 · 트랜스포머 끝에서 특성을 클래스 점수로 바꾼다"],
+        ["트랜스포머 블록", "어텐션 뒤 피드포워드가 `Dense` 두 개다. 3겹 입력이면 마지막 축에만 건다"],
+        ["표 데이터", "`Dense` 만 쌓은 모델(MLP)이 출발점이다"],
+      ],
       trap: "책과 소스코드의 `dot(input, W)`, `matmul(inputs, W)`, `x @ W` 는 전부 같은 행렬 곱이다.",
     },
     {
@@ -62,6 +67,10 @@ x = [1, 2, 3]
         [String.raw`model(train_images[:128])`, "데이터를 한 번 넣어야 W 의 크기가 정해진다"],
         [String.raw`len(model.weights)`, "→ `4`  W, b, W, b"],
         [String.raw`model.summary()`, "층마다 출력 shape 와 파라미터 수 표. 합계 407,050"],
+      ],
+      use: [
+        ["모델 이름의 7B", "파라미터 수의 합이 70억 개라는 뜻이다"],
+        ["메모리 어림", "float32 는 하나에 4바이트. 407,050개 → 약 1.6MB"],
       ],
       trap: "`+ 유닛` 을 빼먹기 쉽다. 편향도 유닛마다 하나씩 있다.",
     },
@@ -193,6 +202,11 @@ relu([-3, 0, 0.5, 4])   →  [0, 0, 0.5, 4]`,
         [String.raw`NaiveDense(784, 512, activation=ops.relu)`, "함수 자체를 넘긴다. 괄호가 없으니 아직 호출 전"],
         [String.raw`ops.relu(x)`, "함수로 직접 호출. `x` 와 shape 가 같다"],
       ],
+      use: [
+        ["MLP · 컨브넷 은닉층", "`Dense` · `Conv2D` 뒤의 기본값. 양수 쪽 기울기가 1이라 깊어도 기울기가 흐른다"],
+        ["죽은 ReLU", "입력이 계속 음수면 기울기가 0이라 그 유닛은 더 배우지 못한다"],
+        ["GAN 판별자", "음수도 조금 통과시키는 `LeakyReLU` 로 바꿔 쓴다"],
+      ],
       trap: "활성화는 shape 를 바꾸지 않는다. 값만 바꾼다.",
     },
     {
@@ -214,6 +228,12 @@ sigmoid(2) + sigmoid(-2) = 0.88 + 0.12  →  1`,
         [String.raw`1 / (1 + np.exp(-x))`, "`np.exp(-x)` 는 칸마다 e 의 -x 제곱 → `[0.12 0.5 0.88]`"],
         [String.raw`layers.Dense(1, activation="sigmoid")`, "이진 분류의 출력층. 출력 (배치, 1), 값은 0~1"],
       ],
+      use: [
+        ["이진 분류 출력층", "`Dense(1, activation=\"sigmoid\")` → 확률 하나"],
+        ["다중 레이블 출력층", "클래스마다 따로 0~1. 합이 1일 필요가 없다"],
+        ["LSTM · GRU 게이트", "`recurrent_activation` 기본값. 0~1 을 곱해 통과량을 정한다"],
+        ["은닉층에는 드물다", "양 끝에서 기울기가 0에 가까워 깊은 망에서 기울기가 사라진다"],
+      ],
       trap: "칸마다 따로 계산한다. 여러 칸에 쓰면 합이 1이 되지 않는다.",
     },
     {
@@ -233,6 +253,11 @@ tanh( 2)  →   0.96`,
         [String.raw`np.tanh(x)`, "→ `[-0.76 0. 0.76]`"],
         [String.raw`layers.Dense(16, activation="tanh")`, "relu 자리에 쓸 수 있다. RNN 계열 층에서 자주 만난다"],
       ],
+      use: [
+        ["순환 층", "`LSTM` · `GRU` · `SimpleRNN` 의 `activation` 기본값. 상태 값을 -1~1 로 만든다"],
+        ["GAN 생성자 출력층", "이미지를 -1~1 로 정규화했을 때 출력 범위를 맞춘다"],
+        ["은닉층", "0 이 중심이라 sigmoid 보다 낫지만 지금은 relu 계열이 기본이다"],
+      ],
     },
     {
       id: "softmax", t: "softmax = 점수 여러 개 → 합이 1인 확률",
@@ -248,6 +273,12 @@ softmax([0, 0])     →  [0.5, 0.5]`,
         [String.raw`probs = model.predict(batch)`, "(128, 784) → (128, 10). 넘파이 배열로 돌려준다"],
         [String.raw`probs[0].sum()`, "→ `1.0`  0번 그림의 확률 10개의 합"],
         [String.raw`probs[0].argmax()`, "가장 큰 확률의 위치 = 모델이 고른 숫자"],
+      ],
+      use: [
+        ["다중 분류 출력층", "`Dense(N, activation=\"softmax\")`. 정답 클래스가 하나일 때"],
+        ["어텐션 가중치", "`MultiHeadAttention` 안에서 점수를 합이 1인 가중치로 바꾼다"],
+        ["언어 모델 샘플링", "로짓을 temperature 로 나눈 뒤 softmax 한 분포에서 다음 토큰을 뽑는다"],
+        ["훈련 코드", "층에서는 빼고 손실에 `from_logits=True` 를 주는 경우가 많다"],
       ],
       trap: "합이 1이 되는 방향은 마지막 축(클래스)이다. 배치 방향이 아니다.",
     },
@@ -270,6 +301,31 @@ softmax([3, 2, 1])  →  [0.67, 0.24, 0.09]     # 전부 +1 해도 결과가 같
         [String.raw`ops.softmax(z)`, "케라스가 제공하는 같은 연산"],
       ],
       trap: "점수의 크기가 아니라 ==점수 사이의 차이==가 확률을 정한다.",
+    },
+    {
+      id: "other", t: "gelu · silu · leaky_relu = 음수를 0 으로 끊지 않는 relu",
+      key: "양수 쪽은 relu 와 거의 같고 ==음수 쪽을 조금 남긴다.== 사전 훈련 모델의 소스코드에서 relu 자리에 나온다.",
+      fig: PLOT({ x: [-4, 2], y: [-1, 2], w: 500, h: 260,
+        fns: [{ f: x => 0.5 * x * (1 + Math.tanh(0.79788456 * (x + 0.044715 * x * x * x))), label: "gelu", at: 1.5, dx: -12, dy: -6 },
+          { f: x => x / (1 + Math.exp(-x)), label: "silu", at: 1.6, dx: 12, dy: 22, anchor: "start" },
+          { f: x => x > 0 ? x : 0.2 * x, label: "leaky_relu", at: -2.2, dy: 22, anchor: "middle" }] }),
+      ex: `
+x             -2      -1     0    1      2
+relu           0       0     0    1      2
+leaky_relu    -0.4    -0.2   0    1      2      # 음수에 0.2 를 곱한다
+gelu          -0.05   -0.16  0    0.84   1.95
+silu          -0.24   -0.27  0    0.73   1.76   # x × sigmoid(x)`,
+      code: [
+        [String.raw`layers.Dense(64, activation="gelu")`, "이름으로 지정하는 법은 relu 와 같다"],
+        [String.raw`keras.activations.silu(x)`, "`x * sigmoid(x)`. `swish` 는 같은 함수의 다른 이름"],
+        [String.raw`layers.LeakyReLU(negative_slope=0.2)`, "층으로 끼워 넣는 모양. 음수에 0.2 를 곱한다"],
+      ],
+      use: [
+        ["BERT · GPT-2", "KerasHub 의 `BertBackbone` · `GPT2Backbone` 이 피드포워드에 gelu 를 쓴다"],
+        ["EfficientNet", "`keras.applications` 의 EfficientNet 은 기본 활성화가 `swish` 다"],
+        ["ConvNeXt", "블록 안의 활성화가 gelu 다"],
+      ],
+      trap: "층 `LeakyReLU` 의 기본 기울기는 0.3, 함수 `leaky_relu` 는 0.2 다. 숫자를 직접 적는다.",
     },
     {
       id: "output-layer", t: "출력층 활성화는 문제가 정한다",
@@ -354,6 +410,11 @@ LAB.add({
         [String.raw`per_sample.mean()`, "→ `1.5`"],
         [String.raw`model.compile(optimizer="adam", loss="mean_squared_error")`, "케라스에서는 이름으로. `\"mse\"` 도 같다"],
       ],
+      use: [
+        ["회귀", "집값 · 온도 예측의 기본 손실. `loss=\"mse\"`"],
+        ["오토인코더 · 디퓨전", "복원한 그림이나 예측한 노이즈를 정답과 칸마다 비교한다"],
+        ["이상치가 많을 때", "제곱이 이상치에 끌려가므로 `\"huber\"` 나 `\"mae\"` 로 바꾼다"],
+      ],
       trap: "단위가 제곱이다. 집값(만 달러)의 MSE 는 '만 달러의 제곱'이라 바로 읽기 어렵다.",
     },
     {
@@ -372,6 +433,10 @@ LAB.add({
     loss="mean_squared_error",
     metrics=["mean_absolute_error"],
 )`, "MSE 로 훈련하고, MAE 로 읽는다"],
+      ],
+      use: [
+        ["회귀 지표", "`metrics=[\"mae\"]`. 정답과 단위가 같아 바로 읽힌다"],
+        ["손실로 쓰면", "이상치에 덜 끌려간다. 대신 오차가 작아져도 기울기 크기가 그대로다"],
       ],
     },
     {
@@ -396,6 +461,11 @@ LAB.add({
               loss="binary_crossentropy",
               metrics=["accuracy"])`, "케라스에서는 이름으로"],
       ],
+      use: [
+        ["이진 분류", "sigmoid 출력층과 짝이다"],
+        ["다중 레이블", "칸마다 이진 문제로 보고 평균 낸다"],
+        ["클래스 불균형", "쉬운 샘플의 비중을 줄인 `BinaryFocalCrossentropy`. RetinaNet 이 쓴다"],
+      ],
       trap: "여기서 `log` 는 자연로그(ln)다. `np.log` 가 그것이다.",
     },
     {
@@ -415,6 +485,11 @@ LAB.add({
         [String.raw`loss = -(y * np.log(p)).sum(axis=-1)`, "0 을 곱한 칸은 사라진다 → `[0.357 0.223]`  (2,)"],
         [String.raw`loss.mean()`, "→ `0.29`"],
       ],
+      use: [
+        ["다중 분류", "softmax 출력층과 짝이다"],
+        ["언어 모델", "위치마다 '다음 토큰 맞히기' 분류로 보고 이 손실을 평균 낸다"],
+        ["label_smoothing", "정답 1 을 0.9 로 낮춰 과신을 줄인다. `CategoricalCrossentropy` 의 인자"],
+      ],
       trap: "손실 0.357 은 '정답에 확률 0.7 을 줬다'는 뜻이다. `e^-손실` 로 되돌릴 수 있다.",
     },
     {
@@ -433,6 +508,11 @@ LAB.add({
         [String.raw`model.compile(optimizer="adam",
               loss="sparse_categorical_crossentropy",
               metrics=["accuracy"])`, "레이블이 `[5, 0, 4, ...]` 같은 정수일 때"],
+      ],
+      use: [
+        ["레이블이 번호일 때", "MNIST 의 0~9, 토큰 번호. 대부분의 데이터가 이 모양이다"],
+        ["클래스가 많을 때", "어휘 5만 개를 원-핫으로 펴면 레이블 하나가 5만 칸이다"],
+        ["categorical 이 필요할 때", "정답이 0/1 이 아닌 분포일 때. mixup, label_smoothing"],
       ],
       trap: "짝이 틀리면 shape 오류가 난다. 레이블 shape 이 (N,) 이면 sparse, (N, 클래스 수) 면 categorical.",
     },
@@ -475,6 +555,11 @@ LAB.add({
     metrics=["accuracy"],
 )`, "`loss` 는 하나: 옵티마이저가 줄인다. `metrics` 는 리스트: 로그에 찍힐 뿐"],
         [String.raw`test_loss, test_acc = model.evaluate(test_images, test_labels)`, "손실과 지표를 순서대로 돌려준다. 튜플 풀기"],
+      ],
+      use: [
+        ["분류", "손실은 크로스엔트로피, 지표는 `accuracy`"],
+        ["회귀", "손실은 `mse`, 지표는 `mae`"],
+        ["조기 종료 · 체크포인트", "`monitor` 에 검증 손실이나 검증 지표의 이름을 준다"],
       ],
       trap: "`metrics` 다. `matrics` 로 쓰면 오류가 난다.",
     },
@@ -579,6 +664,11 @@ x = 3
         [String.raw`    y = x * x`, "녹화되는 계산 → `9.0`"],
         [String.raw`grad = tape.gradient(y, x)`, "들여쓰기 밖 = 녹화 끝. → `6.0`"],
       ],
+      use: [
+        ["`fit` 을 쓸 때", "케라스가 대신 하므로 직접 쓸 일이 없다"],
+        ["사용자 정의 훈련", "텐서플로 백엔드에서 `train_step` 을 직접 쓸 때"],
+        ["Grad-CAM · 입력 최적화", "가중치가 아니라 입력이나 중간 출력에 대한 기울기를 구할 때"],
+      ],
       trap: "블록 밖에서 한 계산은 테이프가 모른다. 기울기가 `None` 으로 나오면 이것부터 의심한다.",
     },
     {
@@ -598,6 +688,10 @@ w.grad = None                →  비운다`,
         [String.raw`w.grad`, "→ `tensor(6.)`"],
         [String.raw`w.grad = None`, "다음 스텝 전에 비운다"],
       ],
+      use: [
+        ["파이토치 훈련 루프", "`loss.backward()` → `optimizer.step()` → `optimizer.zero_grad()`"],
+        ["기울기 누적", "더해지는 성질을 이용해 작은 배치 여러 번을 큰 배치 한 번처럼 쓴다"],
+      ],
       trap: "실제 코드에서는 `model.zero_grad()` 나 `optimizer.zero_grad()` 가 이 비우기를 한다.",
     },
     {
@@ -616,6 +710,10 @@ grad_fn(5.0)             →  10.0`,
         [String.raw`grad_fn = jax.grad(loss_fn)`, "함수를 받아 새 함수를 만든다. `loss_fn` 뒤에 괄호가 없다"],
         [String.raw`grad_fn(3.0)`, "→ `6.0`"],
         [String.raw`loss, grad = jax.value_and_grad(loss_fn)(3.0)`, "손실 값도 같이 → `9.0`, `6.0`. 괄호 두 번: 만들고 바로 호출"],
+      ],
+      use: [
+        ["`value_and_grad`", "손실 값과 기울기를 한 번에 받는다. 실제 코드에서는 이쪽이 더 흔하다"],
+        ["`jit` 과 조합", "기울기 함수도 함수라 그대로 컴파일해 빠르게 돌린다"],
       ],
       trap: "==첫 번째 인자==에 대해서만 미분한다. 그래서 가중치 묶음을 첫 인자로 받는다: `compute_loss(state, x, y)`.",
     },
@@ -637,6 +735,11 @@ loss → y    2 × (6 - 5)            →  2
 )`, "두 층 모델의 손실은 함수 속의 함수다. 안쪽이 먼저 계산된다"],
         [String.raw`gradients = tape.gradient(average_loss, model.weights)`, "역전파 전체가 이 한 줄. 손으로 하지 않는다"],
         [String.raw`[g.shape for g in gradients]`, "→ `(784, 512), (512,), (512, 10), (10,)`  가중치와 같은 순서·모양"],
+      ],
+      use: [
+        ["기울기 소실 · 폭주", "층마다 곱이 쌓여 깊은 망에서 0 이나 아주 큰 값이 된다"],
+        ["막는 구조", "잔차 연결 · 정규화 층 · relu 가 곱이 줄어들지 않게 한다"],
+        ["기울기 클리핑", "옵티마이저의 `clipnorm=1.0`. RNN · 트랜스포머 훈련에서 큰 기울기를 자른다"],
       ],
       trap: "`[f(g) for g in 목록]` 은 목록의 원소마다 f 를 적용해 새 리스트를 만드는 문법이다.",
     },
@@ -680,6 +783,11 @@ lr = 1.5     3 → -6 → 12 → -24 → …      # 발산. 손실이 커진다`
         [String.raw`keras.optimizers.RMSprop(learning_rate=1e-2)`, "`1e-2` = 0.01"],
         [String.raw`keras.optimizers.Adam(learning_rate=1e-5)`, "`1e-5` = 0.00001. 이미 훈련된 모델을 살짝만 고칠 때"],
       ],
+      use: [
+        ["스케줄", "훈련하며 줄여 간다. `CosineDecay`, 콜백 `ReduceLROnPlateau`"],
+        ["워밍업", "트랜스포머는 처음 몇 천 스텝 동안 0 에서 서서히 올린다"],
+        ["미세 조정", "사전 훈련 가중치를 망가뜨리지 않게 `2e-5` 수준으로 낮춘다(BERT)"],
+      ],
       trap: "손실이 `nan` 이 되거나 오르내리기만 하면 학습률부터 10배 줄여 본다.",
     },
     {
@@ -718,6 +826,10 @@ SGD 걸음    -0.1      -0.1      -0.1
         [String.raw`past_velocity = velocity`, "다음 걸음을 위해 기억"],
         [String.raw`keras.optimizers.SGD(learning_rate=0.01, momentum=0.9)`, "케라스에서는 인자 하나"],
       ],
+      use: [
+        ["컨브넷", "ResNet 논문의 설정이 SGD + 모멘텀 0.9 다"],
+        ["케라스 기본값", "`SGD()` 의 `momentum` 은 0 이다. 쓰려면 직접 적는다"],
+      ],
       trap: "옵티마이저도 상태(속도)를 가진다. 그래서 훈련을 이어 하려면 옵티마이저도 저장한다.",
     },
     {
@@ -733,6 +845,12 @@ Adam (lr 0.001)   걸음 [0.001, 0.001]       # 첫 걸음은 둘 다 lr 만큼`
               loss="binary_crossentropy",
               metrics=["accuracy"])`, "이름만 주면 기본 설정(학습률 0.001)"],
         [String.raw`keras.optimizers.RMSprop(learning_rate=0.1)`, "RMSprop 도 같은 계열. 쓰는 모양이 같다"],
+      ],
+      use: [
+        ["처음 고를 때", "`Adam`, 학습률 `1e-3`(케라스 기본값). 조정 없이도 대체로 돈다"],
+        ["트랜스포머 · LLM", "가중치 감쇠를 따로 떼어 낸 `AdamW` 를 쓴다"],
+        ["`compile` 기본값", "옵티마이저를 안 적으면 `rmsprop` 이다"],
+        ["SGD 와 다른 점", "SGD 는 모든 가중치가 같은 학습률, Adam 은 가중치마다 다르다"],
       ],
       trap: "Adam 은 '모멘텀 + 가중치별 보폭'이다. 내부 식을 몰라도 `learning_rate` 하나만 읽으면 된다.",
     },
@@ -830,6 +948,10 @@ MNIST:  60000 ÷ 128 = 468.75  →  469 스텝     # 마지막 배치는 96장`,
         self.index += self.batch_size
         return images, labels`, "index 부터 128개를 자르고 index 를 128 민다. 이미지와 레이블은 같은 위치"],
       ],
+      use: [
+        ["배치 크기", "GPU 메모리가 상한을 정한다. 32~512 가 흔하다"],
+        ["큰 모델", "데이터가 커서 에포크 대신 '몇 스텝 훈련했다'로 센다"],
+      ],
       trap: "`batch_size` 를 2배로 하면 에포크당 스텝이 절반이 된다. 갱신 횟수가 준다.",
     },
     {
@@ -896,6 +1018,10 @@ optimizer       →  ④ 에서 쓸 규칙
 )`, "(60000, 784) 와 (60000,) 을 넘긴다. 자르기는 fit 이 한다"],
         [String.raw`history.history["loss"]`, "에포크별 손실 리스트 → 길이 5"],
       ],
+      use: [
+        ["지도 학습 대부분", "분류 · 회귀 · 미세 조정은 `fit` 으로 끝난다"],
+        ["GAN 처럼 모델이 둘일 때", "한 스텝에 둘을 번갈아 고치므로 `train_step` 을 직접 쓴다"],
+      ],
       trap: "`history.history` 는 오타가 아니다. History 객체 안의 `history` 딕셔너리다.",
     },
     {
@@ -923,7 +1049,7 @@ Epoch 5/5   469/469   accuracy: 0.989   loss: 0.04
     },
     {
       id: "evaluate", t: "평가는 가중치를 고치지 않는다",
-      key: "`evaluate` 와 `predict` 는 ==② 예측 ③ 손실까지만== 한다. ④ 가 없으니 몇 번을 돌려도 모델은 그대로다.",
+      key: "`evaluate` 는 ==② 예측 ③ 손실까지==, `predict` 는 ② 예측만 한다. ④ 가 없으니 몇 번을 돌려도 모델은 그대로다.",
       ex: `
 fit       ① ② ③ ④     가중치가 바뀐다
 evaluate  ① ② ③       손실 · 지표만 돌려준다
@@ -934,6 +1060,10 @@ predict   ① ②         예측만 돌려준다
         [String.raw`test_loss, test_acc = model.evaluate(test_images, test_labels)`, "(10000, 784) 로 채점 → `test_acc` 는 `0.9785`"],
         [String.raw`predictions = model.predict(new_inputs, batch_size=128)`, "정답 없이 예측만. 128개씩 나눠 계산"],
         [String.raw`predictions = model(new_inputs)`, "직접 호출해도 예측. 한꺼번에 계산한다"],
+      ],
+      use: [
+        ["검증", "`fit(validation_data=...)` 가 에포크 끝마다 `evaluate` 와 같은 일을 한다"],
+        ["서비스", "`predict` 만 쓴다. 기울기를 계산하지 않아 메모리를 덜 쓴다"],
       ],
       trap: "파이토치에서는 평가 코드를 `with torch.no_grad():` 로 감싼다. '기울기 기록을 끈다'는 뜻이다.",
     },

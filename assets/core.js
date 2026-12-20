@@ -312,6 +312,12 @@ function titleHTML(t) {
   return "<span class='tk'>" + fmt(t.slice(0, i)) + "</span><span class='te'> = </span><span class='tr'>" + fmt(t.slice(i + 3)) + "</span>";
 }
 
+/* '실무에서' 참고 박스.  use = [[쓰는 곳, 한 구절 설명], ...] */
+function useHTML(use) {
+  if (!Array.isArray(use) || !use.length) return "";
+  return "<div class='use'><b>실무에서</b><dl>" + use.map(u => "<dt>" + fmt(u[0]) + "</dt><dd>" + fmt(u[1]) + "</dd>").join("") + "</dl></div>";
+}
+
 /* 모듈 한 장 */
 function modHTML(m, o) {
   const g = LAB.group(o.g);
@@ -320,7 +326,7 @@ function modHTML(m, o) {
     "<p class='key'>" + fmt(m.key) + "</p>" +
     (m.fig ? "<div class='fig'>" + m.fig + "</div>" : "") +
     (m.ex ? "<div class='ex'>" + fmtEx(m.ex) + "</div>" : "") +
-    codeGrid(m.code) +
+    codeGrid(m.code) + useHTML(m.use) +
     (m.trap ? "<p class='trap'><b>착각 주의</b>" + fmt(m.trap) + "</p>" : "") +
     "</article>";
 }
