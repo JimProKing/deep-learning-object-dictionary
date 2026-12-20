@@ -1,9 +1,73 @@
 /* 그룹: 학습 엔진 — Dense 층 · 활성화 함수 · 손실 함수 · 그레이디언트 · 옵티마이저 · 훈련 루프 */
 
+/* 이 파일에서만 쓰는 그림 (core.js 의 SVG · figBox · ARW 를 조립한 순수 함수) */
+const b_gc = "var(--gc)";
+/* 역전파: 위 줄은 순전파 값, 아래 두 줄은 손실에서 거슬러 온 기울기 */
+function b_backprop() {
+  const xs = [16, 186, 356, 526], t = ["x = 1", "h = 2", "y = 6", "loss = 1"], a = ["× w1 (2)", "× w2 (3)", "(y − 5)²"];
+  let s = "<text x='16' y='15' font-size='12.5' font-weight='700'>순전파 →</text>";
+  xs.forEach((x, i) => {
+    s += figBox(x, 24, 92, 40, t[i]);
+    if (i) s += ARW(xs[i - 1] + 95, 44, x - 3, 44) + "<text x='" + (x - 39) + "' y='36' text-anchor='middle' font-size='12'>" + a[i - 1] + "</text>";
+  });
+  s += "<text x='620' y='91' text-anchor='end' font-size='12.5' font-weight='700' style='fill:var(--gc)'>← 역전파</text>" +
+    "<path d='M572 66V118' fill='none' style='stroke:var(--gc)' stroke-width='1.7'/>" + ARW(572, 118, 476, 118, b_gc) +
+    figBox(330, 98, 144, 40, "y 쪽 기울기 2", "2 × (6 − 5)", false, { dash: true }) + ARW(328, 118, 306, 118, b_gc) +
+    figBox(160, 98, 144, 40, "h 쪽 기울기 6", "2 × w2 = 2 × 3", false, { dash: true }) +
+    ARW(372, 140, 340, 164, b_gc) + figBox(246, 166, 144, 42, "w2 의 기울기 4", "2 × h = 2 × 2", true) +
+    ARW(202, 140, 170, 164, b_gc) + figBox(76, 166, 144, 42, "w1 의 기울기 6", "6 × x = 6 × 1", true);
+  return SVG(624, 212, s, "역전파: 손실에서 y, h 를 거슬러 가며 w2 의 기울기 4 와 w1 의 기울기 6 을 구한다");
+}
+/* 전체 배치의 한 걸음과 미니 배치의 비틀거리는 여러 걸음 */
+function b_sgd() {
+  const pan = (cx, cap, path) => {
+    let p = "";
+    [[128, 72], [92, 52], [56, 32], [22, 12]].forEach(([a, b]) => p += "<ellipse cx='" + cx + "' cy='96' rx='" + a + "' ry='" + b + "' fill='none' stroke='currentColor' opacity='.3'/>");
+    for (let k = 1; k < path.length; k++) p += ARW(path[k - 1][0] + cx, path[k - 1][1], path[k][0] + cx, path[k][1], b_gc);
+    return p + "<circle cx='" + cx + "' cy='96' r='4'/><circle cx='" + (path[0][0] + cx) + "' cy='" + path[0][1] + "' r='4.5' style='fill:var(--gc);stroke:currentColor' stroke-width='1.5'/>" +
+      "<text x='" + cx + "' y='190' text-anchor='middle' font-size='12.5' font-weight='700'>" + cap + "</text>";
+  };
+  return SVG(600, 198, pan(150, "전체 60000장 · 1 에포크에 1걸음", [[-104, 54], [-58, 74]]) +
+    pan(450, "128장씩 · 1 에포크에 469걸음", [[-104, 54], [-82, 80], [-64, 62], [-48, 92], [-30, 74], [-20, 100], [-6, 88], [0, 96]]),
+    "전체 배치는 곧게 한 걸음, 미니 배치는 비틀거리며 여러 걸음으로 최저점에 간다");
+}
+/* 에포크 5줄 × 스텝 10칸 */
+function b_counts() {
+  let s = "";
+  for (let e = 0; e < 5; e++) {
+    const y = 6 + e * 30;
+    s += "<text x='4' y='" + (y + 16) + "' font-size='12.5' font-weight='700'>에포크 " + (e + 1) + "</text>";
+    for (let k = 0; k < 10; k++) s += "<rect x='" + (70 + k * 44) + "' y='" + y + "' width='40' height='22' rx='4' style='fill:var(--gc);fill-opacity:" + (e ? .12 : .34) + ";stroke:currentColor' stroke-width='1.2'/>";
+    s += "<text x='516' y='" + (y + 16) + "' font-size='12.5'>10 스텝</text>";
+  }
+  return SVG(572, 180, s + "<text x='70' y='172' font-size='12.5' font-weight='700'>한 칸 = 배치 1개(샘플 100개) = 갱신 1번 · 합계 5 × 10 = 50 스텝</text>",
+    "에포크 5줄, 줄마다 스텝 10칸, 합계 50 스텝");
+}
+/* fit · evaluate · predict 가 다섯 동작 중 어디까지 하는가 */
+function b_cover() {
+  const col = ["① 배치", "② 순전파", "③ 손실", "④ 역전파", "⑤ 갱신"], row = [["fit", 5, "가중치가 바뀐다"], ["evaluate", 3, "손실 · 지표"], ["predict", 2, "예측"]];
+  let s = "";
+  col.forEach((c, k) => s += "<text x='" + (122 + k * 84) + "' y='16' text-anchor='middle' font-size='12.5' font-weight='700'>" + c + "</text>");
+  row.forEach(([name, n, out], i) => {
+    const y = 26 + i * 38;
+    s += "<text x='4' y='" + (y + 19) + "' font-size='13.5' font-weight='700' style='font-family:var(--mono)'>" + name + "</text>";
+    for (let k = 0; k < 5; k++) s += "<rect x='" + (84 + k * 84) + "' y='" + y + "' width='76' height='28' rx='6' style='" +
+      (k < n ? "fill:var(--gc);fill-opacity:.3;stroke:var(--gc)' stroke-width='2.2'" : "fill:none;stroke:currentColor' stroke-width='1.2' stroke-dasharray='4 4' opacity='.45'") + "/>";
+    s += "<text x='510' y='" + (y + 19) + "' font-size='12.5'>→ " + out + "</text>";
+  });
+  return SVG(628, 142, s, "fit 은 다섯 동작 전부, evaluate 는 손실까지, predict 는 순전파까지 한다");
+}
+
 LAB.add({
   id: "dense", g: "learn", name: "Dense 층", en: "Dense (fully connected) layer",
   one: "입력에 가중치를 곱하고, 편향을 더하고, 활성화를 통과시킨다.",
   needs: ["tensor", "tensor-ops"],
+  ctx: {
+    key: "`Dense` 는 ==순전파의 본체==다. 입력이 층을 차례로 지나며 마지막 축만 바뀌고, 층 안의 `W` · `b` 가 옵티마이저가 고치는 대상이다.",
+    fig: LOOP({ hi: ["forward"], note: { forward: "Dense 를 차례로" } }) +
+      "<p>순전파 한 번을 펼치면 배치가 Dense 를 지날 때마다 shape 의 마지막 숫자가 유닛 수로 바뀐다.</p>" +
+      FLOW([{ t: " (128, 784) ", plain: true }, { t: "Dense(512)", s: "relu", hi: true }, { t: " (128, 512) ", plain: true }, { t: "Dense(10)", s: "softmax", hi: true }, { t: " (128, 10) ", plain: true }], { alt: "(128, 784) → Dense(512) → (128, 512) → Dense(10) → (128, 10)" }),
+  },
   mods: [
     {
       id: "formula", t: "Dense = relu(x @ W + b) 한 줄",
@@ -30,6 +94,8 @@ x @ W   = [1×1 + 2×2,  1×(-1) + 2×0]  →  [5, -1]
     {
       id: "w-shape", t: "W 의 shape = (입력 수, 유닛 수)",
       key: "`W` 는 (입력 수, 유닛 수), `b` 는 (유닛 수,) 다. ==W 의 열 하나가 유닛 하나==다.",
+      fig: ROW(M([1, 2, 3], { cap: "x (3,)" }), "@", M([[1, 0], [0, 1], [2, 2]], { cap: "W (3, 2)", cls: "b", hi: [[0, 0], [1, 0], [2, 0]] }), "=", M([7, 8], { cap: "유닛 2개 (2,)", cls: "d", hi: [[0, 0]] })) +
+        "<p>칠한 0번 열이 유닛 0 이다: 1×1 + 2×0 + 3×2 = 7</p>",
       ex: `
 입력 3개 → 유닛 2개
 
@@ -64,7 +130,7 @@ x = [1, 2, 3]
     layers.Dense(512, activation="relu"),
     layers.Dense(10, activation="softmax"),
 ])`, "층 2개를 리스트에 담아 차례로 잇는다"],
-        [String.raw`model(train_images[:128])`, "데이터를 한 번 넣어야 W 의 크기가 정해진다"],
+        [String.raw`model(np.zeros((128, 784)))`, "(128, 784) 를 한 번 넣어야 W 의 크기가 (784, 512) 로 정해진다"],
         [String.raw`len(model.weights)`, "→ `4`  W, b, W, b"],
         [String.raw`model.summary()`, "층마다 출력 shape 와 파라미터 수 표. 합계 407,050"],
       ],
@@ -77,23 +143,30 @@ x = [1, 2, 3]
     {
       id: "batch-flow", t: "배치가 지나가면 마지막 숫자만 바뀐다",
       key: "맨 앞(배치 크기)은 그대로, ==마지막 축만 유닛 수==로 바뀐다.",
+      fig: FLOW([{ t: " (128, 784) ", plain: true }, { t: "Dense(512)", s: "W (784, 512)" }, { t: " (128, 512) ", plain: true }, { t: "Dense(10)", s: "W (512, 10)" }, { t: " (128, 10) ", plain: true }], { alt: "(128, 784) → Dense(512) → (128, 512) → Dense(10) → (128, 10)" }) +
+        "<p>128 은 끝까지 그대로다. 들어오는 마지막 숫자와 W 의 앞 숫자가 같아야 한다(784 = 784, 512 = 512).</p>",
       ex: `
 입력 배치                 (128, 784)
 Dense(512)  @ (784, 512)  →  (128, 512)
-Dense(10)   @ (512, 10)   →  (128, 10)      # 그림 128장 × 점수 10개
+Dense(10)   @ (512, 10)   →  (128, 10)      # 그림 128장 × 클래스 10개
 
 앞 층의 유닛 수 = 다음 층의 입력 수`,
       code: [
-        [String.raw`batch = train_images[:128]`, "(128, 784)"],
+        [String.raw`x = train_images.reshape((60000, 784)).astype("float32") / 255`, "(60000, 28, 28) → (60000, 784). 0~1 실수로"],
+        [String.raw`batch = x[:128]`, "앞의 128장 → (128, 784)"],
         [String.raw`h = layers.Dense(512, activation="relu")(batch)`, "층을 만들고 바로 호출 → `(128, 512)`"],
         [String.raw`out = layers.Dense(10, activation="softmax")(h)`, "→ `(128, 10)`"],
-        [String.raw`out[0]`, "0번 그림의 점수 10개 → shape `(10,)`"],
+        [String.raw`out[0]`, "0번 그림의 확률 10개 → shape `(10,)`"],
       ],
       trap: "`b` 는 (512,) 인데 (128, 512) 에 더해진다. 128줄로 복사되는 브로드캐스팅이다.",
     },
     {
       id: "linear", t: "활성화가 없으면 100층을 쌓아도 직선 하나",
       key: "곱하고 더하기를 두 번 해도 ==곱하고 더하기 한 번==과 같다. 사이에 relu 가 끼어야 꺾인다.",
+      fig: PLOT({ x: [-2, 1.5], y: [-8, 14], w: 500, h: 270, xt: [-2, -1, 0, 1], yt: [-5, 0, 5, 10], xl: "x", yl: "z",
+        fns: [{ f: x => 3 * Math.max(2 * x + 1, 0) + 2, label: "relu 넣음", at: -1.95, dy: -10, anchor: "start" },
+          { f: x => 6 * x + 5, label: "활성화 없음 = 6x + 5", at: -1.45, dx: 12, dy: 16, anchor: "start" }],
+        pts: [{ x: -1, y: 2, label: "(−1, 2)", dx: 0, dy: -11, anchor: "middle" }, { x: -1, y: -1, label: "(−1, −1)", hi: false, dx: -12, anchor: "end" }, { x: 1, y: 11, label: "(1, 11)", dx: -10, dy: -3, anchor: "end" }] }),
       ex: `
 층1: y = 2x + 1      층2: z = 3y + 2
 
@@ -377,10 +450,16 @@ LAB.add({
   id: "loss", g: "learn", name: "손실 함수", en: "Loss function",
   one: "예측이 정답에서 얼마나 틀렸는지를 숫자 하나로. 훈련은 이 숫자를 줄이는 일이다.",
   needs: ["activation"],
+  ctx: {
+    key: "손실은 ==순전파 바로 뒤==에서 예측과 정답을 비교해 숫자 하나를 낸다. 역전파는 이 숫자에서 출발해 거슬러 간다.",
+    fig: LOOP({ hi: ["loss"], note: { loss: "숫자 하나로" }, grad: true }),
+  },
   mods: [
     {
       id: "scalar", t: "손실 = 틀린 정도를 숫자 하나로",
       key: "샘플마다 틀린 정도를 구하고 ==평균 내서 숫자 하나==로 만든다. 0 이면 완벽, 클수록 많이 틀렸다.",
+      fig: ROW(BARS({ v: [0.1, 2.3, 0.4, 0.2], labels: ["0번", "1번", "2번", "3번"], cap: "샘플별 손실 (4,)", max: 2.6 }), "평균 →",
+        BARS({ v: [0.75], labels: ["배치"], hi: [0], cap: "손실 ()", max: 2.6, w: 110 })),
       ex: `
 샘플별 손실  [0.1, 2.3, 0.4, 0.2]      # 1번 샘플을 크게 틀렸다
 평균        (0.1 + 2.3 + 0.4 + 0.2) ÷ 4  →  0.75`,
@@ -396,6 +475,9 @@ LAB.add({
     {
       id: "mse", t: "MSE = 차이를 제곱해서 평균",
       key: "회귀의 기본 손실. 제곱이라 ==크게 틀린 샘플==이 훨씬 크게 잡힌다.",
+      fig: PLOT({ x: [-3, 3], y: [0, 9], w: 460, h: 260, xt: [-3, -2, -1, 0, 1, 2, 3], yt: [0, 1, 4, 9], xl: "차이 = 정답 − 예측", yl: "샘플 손실",
+        fns: [{ f: x => x * x, label: "차이²", at: 2.75, dx: -10, dy: 4 }],
+        pts: [{ x: 1, y: 1, label: "차이 1 → 1", dy: 16 }, { x: -2, y: 4, label: "차이 −2 → 4", dx: 11 }, { x: 0, y: 0, label: "차이 0 → 0", dx: 0, dy: -12, anchor: "middle" }] }),
       ex: `
 정답   [3, 5, 2, 6]
 예측   [2, 5, 4, 7]
@@ -420,6 +502,9 @@ LAB.add({
     {
       id: "mae", t: "MAE = 차이의 절댓값을 평균",
       key: "==평균적으로 얼마만큼 틀리나==를 정답과 같은 단위로 말해 준다. 회귀에서 사람이 보는 지표로 쓴다.",
+      fig: PLOT({ x: [-3, 3], y: [0, 9], w: 460, h: 260, xt: [-3, -2, -1, 0, 1, 2, 3], yt: [0, 1, 2, 3, 4, 9], xl: "차이 = 정답 − 예측", yl: "샘플 손실",
+        fns: [{ f: x => Math.abs(x), label: "|차이|", at: -2.9, dx: 6, dy: -11, anchor: "start" }, { f: x => x * x, label: "차이²", at: -2.3, dx: 12, dy: 2, anchor: "start" }],
+        pts: [{ x: 2, y: 2, label: "차이 2 → 2", dx: 0, dy: 21, anchor: "middle" }, { x: 2, y: 4, label: "차이 2 → 4", hi: false, dx: -10, dy: -4, anchor: "end" }] }),
       ex: `
 정답   [3, 5, 2, 6]
 예측   [2, 5, 4, 7]
@@ -427,6 +512,8 @@ LAB.add({
 
 같은 데이터의 MSE 는 1.5`,
       code: [
+        [String.raw`targets = np.array([3., 5., 2., 6.])`, ""],
+        [String.raw`predictions = np.array([2., 5., 4., 7.])`, ""],
         [String.raw`np.abs(targets - predictions).mean()`, "`np.abs` 는 칸마다 절댓값 → `1.0`"],
         [String.raw`model.compile(
     optimizer="adam",
@@ -442,6 +529,9 @@ LAB.add({
     {
       id: "bce", t: "이진 크로스엔트로피 = 정답 쪽 확률의 -log",
       key: "정답에 준 확률 `p` 에 `-log(p)` 를 매긴다. ==자신 있게 틀릴수록== 손실이 폭발한다.",
+      fig: PLOT({ x: [0, 1], y: [0, 5], w: 480, h: 270, xt: [0, 0.1, 0.5, 0.9, 1], yt: [0, 1, 2, 3, 4, 5], xl: "정답에 준 확률 p", yl: "손실",
+        fns: [{ f: x => x > 0 ? -Math.log(x) : NaN, label: "−log(p)", at: 0.03, dx: 12, dy: 4, anchor: "start" }],
+        pts: [{ x: 0.1, y: 2.3, label: "(0.1, 2.30) 자신 있게 틀림" }, { x: 0.5, y: 0.693, label: "(0.5, 0.693)", dy: -8 }, { x: 0.9, y: 0.105, label: "(0.9, 0.105)", dx: 0, dy: -12, anchor: "middle" }] }),
       ex: `
 정답에 준 확률   손실 -log(p)
    0.99      →  0.01
@@ -471,6 +561,7 @@ LAB.add({
     {
       id: "cce", t: "범주형 크로스엔트로피 = 정답 클래스 확률의 -log",
       key: "확률 여러 개 중 ==정답 자리의 확률 하나만== 본다. 나머지 칸은 계산에 안 들어간다.",
+      fig: ROW(BARS({ v: [0.7, 0.2, 0.1], labels: ["0번", "1번", "2번"], hi: [0], cap: "예측 · 정답은 0번", max: 1 }), "칠한 칸만 →", "−log(0.7) = 0.357"),
       ex: `
 예측  [0.7, 0.2, 0.1]
 
@@ -501,6 +592,7 @@ LAB.add({
 정답 [0, 0, 1]   categorical_crossentropy         →  -log(0.8)  →  0.223
 정답 2           sparse_categorical_crossentropy  →  -log(0.8)  →  0.223`,
       code: [
+        [String.raw`p = np.array([[0.7, 0.2, 0.1], [0.1, 0.1, 0.8]])`, "샘플 2개 × 클래스 3개 확률 (2, 3)"],
         [String.raw`y = np.array([0, 2])`, "정수 레이블 (2,)"],
         [String.raw`picked = p[np.arange(2), y]`, "0번 줄의 0번 칸, 1번 줄의 2번 칸 → `[0.7 0.8]`"],
         [String.raw`-np.log(picked)`, "→ `[0.357 0.223]`  원-핫으로 구한 값과 같다"],
@@ -540,7 +632,10 @@ LAB.add({
     },
     {
       id: "vs-metric", t: "손실은 모델이 줄이고, 지표는 사람이 본다",
-      key: "손실은 ==미분할 수 있어야== 한다. 정확도는 맞다/틀리다뿐이라 미분이 안 돼 손실로 못 쓴다.",
+      key: "손실은 ==기울기를 줘야== 한다. 정확도는 맞다/틀리다의 계단이라 기울기가 거의 어디서나 0 이어서 손실로 못 쓴다.",
+      fig: PLOT({ x: [0, 1], y: [0, 3], w: 480, h: 260, xt: [0, 0.25, 0.5, 0.75, 1], yt: [0, 1, 2, 3], xl: "정답 1 에 준 확률", vl: [{ v: 0.5, label: "0.5 에서만 뛴다" }],
+        fns: [{ f: x => x > 0 ? -Math.log(x) : NaN, label: "손실 · 어디서나 기운다", at: 0.09, dx: 10, dy: 4, anchor: "start" },
+          { f: [[0, 0], [0.5, 0], [0.5, 1], [1, 1]], label: "정확도 · 평평한 계단", dy: -9 }] }),
       ex: `
 정답 1 일 때
 예측 0.51  →  정확도: 맞음   손실 0.673
@@ -561,7 +656,7 @@ LAB.add({
         ["회귀", "손실은 `mse`, 지표는 `mae`"],
         ["조기 종료 · 체크포인트", "`monitor` 에 검증 손실이나 검증 지표의 이름을 준다"],
       ],
-      trap: "`metrics` 다. `matrics` 로 쓰면 오류가 난다.",
+      trap: "예측을 0.51 에서 0.99 로 올려도 손실만 줄고 정확도는 그대로다.",
     },
   ],
 });
@@ -570,10 +665,17 @@ LAB.add({
   id: "gradient", g: "learn", name: "그레이디언트", en: "Gradient",
   one: "가중치를 조금 올리면 손실이 얼마나 변하는가. 가중치마다 하나씩 있는 기울기.",
   needs: ["loss"],
+  ctx: {
+    key: "그레이디언트는 ==역전파 단계==에서 나온다. 손실에서 거슬러 가며 가중치마다 기울기를 계산할 뿐, 가중치는 아직 바뀌지 않는다.",
+    fig: LOOP({ hi: ["backward"], grad: true }),
+  },
   mods: [
     {
       id: "slope", t: "기울기 = w 를 조금 올리면 손실이 몇 배로 따라오나",
       key: "`loss = w²`, `w = 3` 이면 기울기는 6 이다. ==w 를 0.01 올리면 손실이 약 0.06== 오른다.",
+      fig: PLOT({ x: [0, 4], y: [0, 16], w: 460, h: 270, xt: [0, 1, 2, 3, 4], yt: [0, 4, 9, 16], xl: "w", yl: "loss",
+        fns: [{ f: x => x * x, label: "loss = w²", at: 3.9, dx: -12, dy: 4 }, { f: x => 6 * x - 9, label: "접선 · 기울기 6", at: 2.2, dx: 12, dy: 10, anchor: "start" }],
+        pts: [{ x: 3, y: 9, label: "(3, 9)", dx: -10, dy: -5, anchor: "end" }] }),
       ex: `
 loss = w²
 
@@ -592,6 +694,11 @@ w = 3.01   →  loss 9.0601          # 0.0601 늘었다
     {
       id: "direction", t: "기울기의 반대 방향으로 가면 손실이 준다",
       key: "기울기가 ==양수면 w 를 내리고, 음수면 올린다.== 그래서 항상 `w - 기울기` 방향이다.",
+      fig: PLOT({ x: [-4, 4], y: [0, 16], w: 500, h: 270, yt: [0, 4, 9, 16], xl: "w", yl: "loss",
+        fns: [{ f: x => x * x, label: "loss = w²", at: 3.9, dx: -12, dy: 4 },
+          { f: [[3, 9], [2.4, 5.76]], arrow: true, c: "currentColor" }, { f: [[-3, 9], [-2.4, 5.76]], arrow: true, c: "currentColor" }],
+        pts: [{ x: 3, y: 9, label: "기울기 6 → 내린다", dx: -11, dy: -3, anchor: "end" }, { x: -3, y: 9, label: "기울기 −6 → 올린다", dx: 11, dy: -3 },
+          { x: 0, y: 0, label: "가장 낮은 곳", hi: false, dx: 0, dy: -12, anchor: "middle" }] }),
       ex: `
 loss = w²   (가장 낮은 곳은 w = 0)
 
@@ -610,6 +717,8 @@ loss  9  →  5.76      # 두 경우 모두 줄었다`,
     {
       id: "chain", t: "연쇄 법칙 = 단계별 기울기를 곱한다",
       key: "계산이 여러 단계면 ==각 단계의 기울기를 곱하면== 전체 기울기다.",
+      fig: FLOW([{ t: "x = 2 ", plain: true }, { t: "y = 6", s: "y = 3x", a: "기울기 3" }, { t: "loss = 36", s: "loss = y²", a: "기울기 2y = 12" }], { alt: "x = 2 → y = 6 → loss = 36, 화살표의 기울기는 3 과 12" }) +
+        "<p>화살표마다 적힌 기울기를 곱한다: 3 × 12 = 36</p>",
       ex: `
 y = 3x          loss = y²          x = 2  →  y = 6  →  loss = 36
 
@@ -631,6 +740,7 @@ loss 가 x 에 대해:  12 × 3  →  36
     {
       id: "shape", t: "그레이디언트의 shape = 가중치의 shape",
       key: "기울기는 ==가중치 칸마다 하나==다. 그래서 `W` 와 그레이디언트는 shape 가 똑같다.",
+      fig: ROW(M([[1, 2], [3, 4]], { cap: "W (2, 2)", hi: [[1, 0]] }), "칸마다 2 × w →", M([[2, 4], [6, 8]], { cap: "grad (2, 2)", cls: "b", hi: [[1, 0]] })),
       ex: `
 W    = [[1, 2],        (2, 2)      loss = 모든 칸의 제곱의 합
         [3, 4]]                         = 1 + 4 + 9 + 16 = 30
@@ -640,13 +750,11 @@ grad = [[2, 4],        (2, 2)      # 칸마다 2 × w
 
 grad[1][0] = 6  →  W[1][0] 을 0.01 올리면 손실이 약 0.06 오른다`,
       code: [
-        [String.raw`W = tf.Variable(initial_value=tf.random.uniform(shape=(2, 1)))`, "(2, 1)"],
-        [String.raw`b = tf.Variable(initial_value=tf.zeros(shape=(1,)))`, "(1,)"],
+        [String.raw`W = tf.Variable([[1., 2.], [3., 4.]])`, "(2, 2)"],
         [String.raw`with tf.GradientTape() as tape:
-    predictions = tf.matmul(inputs, W) + b
-    loss = tf.reduce_mean(tf.square(targets - predictions))`, "(2000, 2) @ (2, 1) → (2000, 1). 손실은 숫자 하나"],
-        [String.raw`grad_W, grad_b = tape.gradient(loss, [W, b])`, "리스트로 물으면 같은 순서의 리스트로 답한다"],
-        [String.raw`grad_W.shape, grad_b.shape`, "→ `(2, 1)`, `(1,)`  W, b 와 같다"],
+    loss = tf.reduce_sum(tf.square(W))`, "칸마다 제곱해 전부 더한다 → `30.0`  숫자 하나"],
+        [String.raw`grad = tape.gradient(loss, W)`, "→ `[[2. 4.] [6. 8.]]`  `[W, b]` 처럼 리스트로 물으면 같은 순서의 리스트로 답한다"],
+        [String.raw`grad.shape`, "→ `(2, 2)`  W 와 같다"],
       ],
       trap: "손실은 숫자 하나여야 한다. 그래서 미분 전에 평균을 낸다.",
     },
@@ -666,8 +774,8 @@ x = 3
       ],
       use: [
         ["`fit` 을 쓸 때", "케라스가 대신 하므로 직접 쓸 일이 없다"],
-        ["사용자 정의 훈련", "텐서플로 백엔드에서 `train_step` 을 직접 쓸 때"],
-        ["Grad-CAM · 입력 최적화", "가중치가 아니라 입력이나 중간 출력에 대한 기울기를 구할 때"],
+        ["사용자 정의 훈련", "텐서플로 백엔드에서 `train_step` 을 직접 쓸 때", "https://github.com/keras-team/keras-io/blob/master/guides/custom_train_step_in_tensorflow.py"],
+        ["Grad-CAM · 입력 최적화", "가중치가 아니라 입력이나 중간 출력에 대한 기울기를 구할 때", "https://github.com/keras-team/keras-io/blob/master/examples/vision/grad_cam.py"],
       ],
       trap: "블록 밖에서 한 계산은 테이프가 모른다. 기울기가 `None` 으로 나오면 이것부터 의심한다.",
     },
@@ -712,7 +820,7 @@ grad_fn(5.0)             →  10.0`,
         [String.raw`loss, grad = jax.value_and_grad(loss_fn)(3.0)`, "손실 값도 같이 → `9.0`, `6.0`. 괄호 두 번: 만들고 바로 호출"],
       ],
       use: [
-        ["`value_and_grad`", "손실 값과 기울기를 한 번에 받는다. 실제 코드에서는 이쪽이 더 흔하다"],
+        ["`value_and_grad`", "손실 값과 기울기를 한 번에 받는다. 실제 코드에서는 이쪽이 더 흔하다", "https://github.com/keras-team/keras-io/blob/master/guides/writing_a_custom_training_loop_in_jax.py"],
         ["`jit` 과 조합", "기울기 함수도 함수라 그대로 컴파일해 빠르게 돌린다"],
       ],
       trap: "==첫 번째 인자==에 대해서만 미분한다. 그래서 가중치 묶음을 첫 인자로 받는다: `compute_loss(state, x, y)`.",
@@ -720,6 +828,7 @@ grad_fn(5.0)             →  10.0`,
     {
       id: "backprop", t: "역전파 = 손실에서 출발해 뒤에서 앞으로 곱해 간다",
       key: "연쇄 법칙을 ==마지막 층부터 거꾸로== 적용한다. 뒤에서 구한 값을 앞 층이 다시 쓴다.",
+      fig: b_backprop(),
       ex: `
 정방향 →   x = 1   h = w1·x = 2   y = w2·h = 6   loss = (y - 5)² = 1
            (w1 = 2, w2 = 3)
@@ -750,10 +859,19 @@ LAB.add({
   id: "optimizer", g: "learn", name: "옵티마이저", en: "Optimizer",
   one: "그레이디언트를 받아 가중치를 실제로 고치는 규칙.",
   needs: ["gradient"],
+  ctx: {
+    key: "옵티마이저는 ==역전파 바로 뒤==에서 기울기를 받아 가중치를 고친다. 배치마다 한 번, 훈련 가능한 가중치가 바뀌는 곳은 이 칸뿐이다.",
+    fig: LOOP({ hi: ["update"], note: { backward: "기울기를 넘긴다", update: "w − lr × grad" } }),
+  },
   mods: [
     {
       id: "update", t: "갱신 규칙 = w - lr × grad",
       key: "기울기에 ==학습률(lr)==을 곱한 만큼 뺀다. 이 한 줄이 '학습'이다.",
+      fig: PLOT({ x: [0, 3.5], y: [0, 10], w: 480, h: 270, xt: [0, 1, 1.536, 1.92, 2.4, 3].map(v => [v, String(v)]), yt: [0, 2.36, 3.69, 5.76, 9], xl: "w", yl: "loss",
+        fns: [{ f: x => x * x, label: "loss = w²", at: 0.45, dx: 0, dy: -16, anchor: "middle" }],
+        pts: [{ x: 3, y: 9, label: "시작", dx: -11, dy: -3, anchor: "end" }, { x: 2.4, y: 5.76, label: "1걸음", dx: -11, dy: -3, anchor: "end" },
+          { x: 1.92, y: 3.69, label: "2걸음", dx: -11, dy: -3, anchor: "end" }, { x: 1.536, y: 2.36, label: "3걸음", dx: -11, dy: -3, anchor: "end" }] }) +
+        "<p>기울기가 작아질수록 점 사이가 좁아진다: 0.6 → 0.48 → 0.384</p>",
       ex: `
 loss = w²,  lr = 0.1
 
@@ -772,6 +890,13 @@ w = 1.92   grad 3.84   1.92 - 0.1 × 3.84  →  1.536     # loss 2.36`,
     {
       id: "lr", t: "학습률: 크면 튀고, 작으면 안 간다",
       key: "같은 `loss = w²`, `w = 3` 에서 ==lr 만 바꾼== 결과다.",
+      fig: ROW(
+        PLOT({ x: [-4, 4], y: [0, 16], w: 200, h: 200, xt: [-3, 0, 3], yt: [0, 9], xl: "lr 0.001 · 안 간다", alt: "lr 0.001 은 거의 제자리다",
+          fns: [{ f: x => x * x, c: "currentColor" }], pts: [{ x: 3, y: 9 }] }),
+        PLOT({ x: [-4, 4], y: [0, 16], w: 200, h: 200, xt: [-3, 0, 3], yt: [0, 9], xl: "lr 0.1 · 내려간다", alt: "lr 0.1 은 3, 2.4, 1.92 로 내려간다",
+          fns: [{ f: x => x * x, c: "currentColor" }, { f: [[3, 9], [2.4, 5.76], [1.92, 3.69], [1.536, 2.36], [1.229, 1.51], [0.983, 0.97]], arrow: true, dots: true, c: "var(--gc)" }], pts: [{ x: 3, y: 9 }] }),
+        PLOT({ x: [-13, 13], y: [0, 160], w: 200, h: 200, xt: [-6, 3, 12], yt: [0, 36, 144], xl: "lr 1.5 · 발산", alt: "lr 1.5 는 3, −6, 12 로 튀어 나간다",
+          fns: [{ f: x => x * x, c: "currentColor" }, { f: [[3, 9], [-6, 36], [12, 144]], arrow: true, dots: true, c: "var(--gc)" }], pts: [{ x: 3, y: 9 }] })),
       ex: `
 lr = 0.001   3 → 2.994 → 2.988 → …      # 절반이 되려면 약 350걸음
 lr = 0.1     3 → 2.4   → 1.92  → …      # 잘 내려간다
@@ -793,6 +918,7 @@ lr = 1.5     3 → -6 → 12 → -24 → …      # 발산. 손실이 커진다`
     {
       id: "sgd", t: "SGD = 배치 하나 보고 한 걸음",
       key: "전체 데이터가 아니라 ==배치 하나로 기울기를 구해 바로 한 걸음== 간다. 가장 단순한 옵티마이저다.",
+      fig: b_sgd(),
       ex: `
 전체 60000장으로 기울기 1번  →  1 에포크에 1걸음
 128장씩 잘라서               →  1 에포크에 469걸음     # 미니 배치 SGD
@@ -809,22 +935,27 @@ lr = 1.5     3 → -6 → 12 → -24 → …      # 발산. 손실이 커진다`
     {
       id: "momentum", t: "모멘텀 = 이전 걸음을 기억한다",
       key: "지금 기울기에 ==직전 속도==를 더해 움직인다. 같은 방향이 이어지면 빨라지고, 평평한 곳도 지나간다.",
+      fig: ROW(BARS({ v: [0.1, 0.1, 0.1, 0], labels: ["1걸음", "2걸음", "3걸음", "4걸음"], cap: "SGD 걸음 크기", max: 0.2, dec: 4, bw: 52 }),
+        BARS({ v: [0.1, 0.15, 0.175, 0.0875], labels: ["1걸음", "2걸음", "3걸음", "4걸음"], hi: [3], cap: "모멘텀 걸음 크기", max: 0.2, dec: 4, bw: 52 })) +
+        "<p>기울기는 1, 1, 1, 0 이다. 기울기가 0 이 된 4걸음째에 SGD 는 멈추고 모멘텀은 계속 간다.</p>",
       ex: `
-기울기가 계속 1,  lr = 0.1,  momentum = 0.5
+lr = 0.1,  momentum = 0.5,  기울기 1, 1, 1, 0
 
-            1걸음     2걸음     3걸음
-SGD 걸음    -0.1      -0.1      -0.1
-속도        -0.1      -0.15     -0.175      # 0.5 × 이전 속도 - 0.1
-모멘텀 걸음  -0.15     -0.175    -0.1875     # 0.5 × 속도 - 0.1
+            1걸음     2걸음     3걸음     4걸음(기울기 0)
+SGD 걸음    -0.1      -0.1      -0.1      0
+모멘텀 걸음  -0.1      -0.15     -0.175    -0.0875     # 0.5 × 이전 걸음 - 0.1 × 기울기
 
-4걸음째에 기울기가 0 이 돼도  →  속도 -0.0875 로 계속 간다`,
+2걸음:  0.5 × (-0.1) - 0.1 × 1    →  -0.15
+4걸음:  0.5 × (-0.175) - 0.1 × 0  →  -0.0875     # 기울기가 0 이어도 간다`,
       code: [
+        [String.raw`learning_rate = 0.1`, ""],
+        [String.raw`momentum = 0.5`, "이전 속도를 얼마나 남길지"],
         [String.raw`past_velocity = 0.0`, "처음엔 속도가 없다"],
-        [String.raw`momentum = 0.1`, "이전 속도를 얼마나 남길지"],
-        [String.raw`velocity = momentum * past_velocity - learning_rate * gradient`, "이전 속도의 일부 + 지금 기울기만큼의 걸음"],
-        [String.raw`w = w + momentum * velocity - learning_rate * gradient`, "속도를 얹어서 움직인다"],
+        [String.raw`velocity = momentum * past_velocity - learning_rate * gradient`, "이전 속도의 일부 + 지금 기울기만큼의 걸음 → `-0.1`, `-0.15`, `-0.175`"],
+        [String.raw`w = w + velocity`, "속도만큼 움직인다"],
         [String.raw`past_velocity = velocity`, "다음 걸음을 위해 기억"],
-        [String.raw`keras.optimizers.SGD(learning_rate=0.01, momentum=0.9)`, "케라스에서는 인자 하나"],
+        [String.raw`keras.optimizers.SGD(learning_rate=0.1, momentum=0.5)`, "케라스에서는 인자 하나. 위와 같은 식이다"],
+        [String.raw`keras.optimizers.SGD(learning_rate=0.1, momentum=0.5, nesterov=True)`, "변형: `w + momentum * velocity - learning_rate * gradient` 로 한 발 더 간다"],
       ],
       use: [
         ["컨브넷", "ResNet 논문의 설정이 SGD + 모멘텀 0.9 다"],
@@ -835,6 +966,8 @@ SGD 걸음    -0.1      -0.1      -0.1
     {
       id: "adaptive", t: "Adam · RMSprop = 가중치마다 보폭을 따로",
       key: "기울기가 큰 가중치는 보폭을 줄이고, 작은 가중치는 키운다. ==Adam 이 기본 선택==이다.",
+      fig: ROW(BARS({ v: [0.1, 0.00001], labels: ["w0", "w1"], cap: "SGD 걸음", dec: 5, bw: 62 }), BARS({ v: [0.001, 0.001], labels: ["w0", "w1"], hi: [0, 1], cap: "Adam 걸음", dec: 3, bw: 62 })) +
+        "<p>기울기는 w0 이 100, w1 이 0.01 이다. 막대 높이는 그림마다 따로 맞췄다.</p>",
       ex: `
 기울기        [100,   0.01]         # 가중치 2개, 크기가 만 배 차이
 
@@ -856,7 +989,7 @@ Adam (lr 0.001)   걸음 [0.001, 0.001]       # 첫 걸음은 둘 다 lr 만큼`
     },
     {
       id: "forms", t: "코드에서 만나는 세 가지 모양",
-      key: "==문자열==은 기본 설정, ==객체==는 학습률을 바꿀 때 쓴다.",
+      key: "==문자열==은 기본 설정, ==객체==는 학습률을 바꿀 때, 변수에 담은 객체는 훈련 루프를 직접 쓸 때 쓴다.",
       ex: `
 optimizer="adam"                              # 기본 학습률 0.001
 keras.optimizers.Adam(learning_rate=1e-3)     # 위와 같다
@@ -877,6 +1010,7 @@ keras.optimizers.Adam(5e-5)                   # 이름 없이 첫 인자 = 학�
     {
       id: "apply", t: "optimizer.apply(grads, weights) = 갱신 한 번",
       key: "기울기 목록과 가중치 목록을 ==같은 순서로== 넘기면 가중치가 그 자리에서 바뀐다. 반환값을 받지 않는다.",
+      fig: ROW(M([3, 1], { cap: "weights" }), "− 0.1 ×", M([6, -2], { cap: "grads", cls: "b" }), "=", M([2.4, 1.2], { cap: "apply 후 weights", cls: "d" })),
       ex: `
 weights  [3,   1  ]
 grads    [6,  -2  ]        lr = 0.1 인 SGD 라면
@@ -889,7 +1023,7 @@ apply 후  [3 - 0.6,  1 + 0.2]  →  [2.4, 1.2]`,
         [String.raw`        predictions = model(inputs, training=True)`, "정방향. `training=True` 는 '지금은 훈련 중'"],
         [String.raw`        loss = loss_fn(targets, predictions)`, "손실 = 숫자 하나"],
         [String.raw`    gradients = tape.gradient(loss, model.trainable_weights)`, "가중치마다 기울기"],
-        [String.raw`    optimizer.apply(gradients, model.trainable_weights)`, "`w = w - lr * grad` 를 모든 가중치에"],
+        [String.raw`    optimizer.apply(gradients, model.trainable_weights)`, "옵티마이저의 규칙대로 모든 가중치를 고친다. SGD 라면 `w - lr * grad`"],
         [String.raw`    return loss`, ""],
       ],
       trap: "파이토치 옵티마이저는 `optimizer.step()` 이 같은 일을 한다. 그 뒤에 `model.zero_grad()` 가 따라온다.",
@@ -901,32 +1035,39 @@ LAB.add({
   id: "train-loop", g: "learn", name: "훈련 루프", en: "Training loop",
   one: "배치를 넣고, 틀린 정도를 재고, 가중치를 고친다. 이것을 수천 번 반복한다.",
   needs: ["dataset", "dense", "loss", "gradient", "optimizer"],
+  ctx: {
+    key: "훈련 루프는 ==구조도 전체==다. 에포크 루프 안에서 배치 루프가 돌고, 배치마다 순전파부터 갱신까지를 한 번씩 한다.",
+    fig: LOOP({ hi: ["fit", "epoch", "batch"] }),
+  },
   mods: [
     {
-      id: "four-steps", t: "한 스텝 = 뽑고 → 예측하고 → 재고 → 고친다",
-      key: "① 배치 뽑기 ② 정방향(예측) ③ 손실 ④ 역방향(기울기) + 갱신. ==이 네 동작이 한 스텝==이다.",
+      id: "four-steps", t: "한 스텝 = 뽑고 → 예측하고 → 재고 → 기울기 구하고 → 고친다",
+      key: "① 배치 뽑기 ② 순전파(예측) ③ 손실 ④ 역전파(기울기 계산) ⑤ 갱신(옵티마이저). ==이 다섯 동작이 한 스텝==이다.",
+      fig: FLOW([{ t: "① 배치", s: "x = 2, 정답 10" }, { t: "② 순전파", s: "예측 6" }, { t: "③ 손실", s: "16" }, { t: "④ 역전파", s: "기울기 −16" }, { t: "⑤ 갱신", s: "w 3 → 4.6", hi: true }]) +
+        "<p>가중치가 바뀌는 곳은 ⑤ 하나다. ④ 는 기울기를 계산만 한다.</p>",
       ex: `
 모델: 예측 = w × x        w = 3,  lr = 0.1
 
 ① 배치    x = 2,  정답 10
 ② 예측    3 × 2                    →  6
 ③ 손실    (6 - 10)²                →  16
-④ 기울기  2 × (6 - 10) × 2         →  -16
-   갱신   3 - 0.1 × (-16)          →  w = 4.6
+④ 역전파  2 × (6 - 10) × 2         →  기울기 -16
+⑤ 갱신    3 - 0.1 × (-16)          →  w = 4.6
 
 다음 스텝:  예측 9.2  →  손실 0.64      # 16 에서 줄었다`,
       code: [
         [String.raw`def train_step(inputs, targets):`, "① 배치는 인자로 들어온다"],
-        [String.raw`    predictions = model(inputs, training=True)`, "② 정방향"],
+        [String.raw`    predictions = model(inputs, training=True)`, "② 순전파"],
         [String.raw`    loss = loss_fn(targets, predictions)`, "③ 손실"],
-        [String.raw`    gradients = get_gradients_of(loss, wrt=model.trainable_weights)`, "④ 역방향. 의사 코드: 프레임워크마다 이 줄만 다르다"],
-        [String.raw`    optimizer.apply(gradients, model.trainable_weights)`, "④ 갱신"],
+        [String.raw`    gradients = get_gradients_of(loss, wrt=model.trainable_weights)`, "④ 역전파. 의사 코드: 프레임워크마다 이 줄만 다르다"],
+        [String.raw`    optimizer.apply(gradients, model.trainable_weights)`, "⑤ 갱신"],
       ],
       trap: "어떤 모델의 소스코드든 훈련 부분은 이 네 줄의 변형이다.",
     },
     {
       id: "counts", t: "에포크 · 배치 · 스텝의 숫자 관계",
       key: "==스텝 = 배치 1개 = 갱신 1번.== 에포크 = 데이터 전체를 한 바퀴.",
+      fig: b_counts(),
       ex: `
 샘플 1000개,  batch_size 100,  epochs 5
 
@@ -935,6 +1076,7 @@ LAB.add({
 
 MNIST:  60000 ÷ 128 = 468.75  →  469 스텝     # 마지막 배치는 96장`,
       code: [
+        [String.raw`import math`, "`math.ceil` 을 쓰려고"],
         [String.raw`class BatchGenerator:
     def __init__(self, images, labels, batch_size=128):
         self.index = 0
@@ -956,7 +1098,9 @@ MNIST:  60000 ÷ 128 = 468.75  →  469 스텝     # 마지막 배치는 96장`,
     },
     {
       id: "step-code", t: "밑바닥 구현 ① one_training_step",
-      key: "①②③ 은 ==테이프 안에서==, ④ 기울기는 테이프로, 갱신은 `update_weights` 로 한다.",
+      key: "②③ 은 ==테이프 안에서== 하고, ④ 역전파는 `tape.gradient` 가, ⑤ 갱신은 `update_weights` 가 한다.",
+      fig: FLOW([{ t: "images_batch", s: "(128, 784)" }, { t: "predictions", s: "(128, 10)", a: "② model(...)" }, { t: "loss", s: "(128,)", a: "③ 샘플별 손실" }, { t: "average_loss", s: "()", a: "ops.mean" },
+        { t: "gradients", s: "가중치와 같은 shape 4개", a: "④ tape.gradient", hi: true }], { dir: "v" }),
       ex: `
 images_batch (128, 784)  →  predictions (128, 10)
                          →  loss (128,)  →  average_loss ()
@@ -964,13 +1108,13 @@ images_batch (128, 784)  →  predictions (128, 10)
       code: [
         [String.raw`def one_training_step(model, images_batch, labels_batch):`, ""],
         [String.raw`    with tf.GradientTape() as tape:`, "여기부터 녹화"],
-        [String.raw`        predictions = model(images_batch)`, "② 정방향 → (128, 10)"],
+        [String.raw`        predictions = model(images_batch)`, "② 순전파 → (128, 10)"],
         [String.raw`        loss = ops.sparse_categorical_crossentropy(
             labels_batch, predictions
         )`, "③ 샘플별 손실 → (128,)"],
         [String.raw`        average_loss = ops.mean(loss)`, "숫자 하나로"],
-        [String.raw`    gradients = tape.gradient(average_loss, model.weights)`, "④ 역방향. 가중치 4개에 대한 기울기 4개"],
-        [String.raw`    update_weights(gradients, model.weights)`, "④ 갱신: `w.assign(w - g * learning_rate)`"],
+        [String.raw`    gradients = tape.gradient(average_loss, model.weights)`, "④ 역전파. 가중치 4개에 대한 기울기 4개"],
+        [String.raw`    update_weights(gradients, model.weights)`, "⑤ 갱신: `w.assign(w - g * learning_rate)`"],
         [String.raw`    return average_loss`, "로그에 찍을 값"],
       ],
       trap: "`tape.gradient` 는 `with` 블록 밖(들여쓰기 한 칸 앞)에 있다.",
@@ -988,31 +1132,34 @@ for 에포크 0..9:               # 10바퀴
         [String.raw`def fit(model, images, labels, epochs, batch_size=128):`, ""],
         [String.raw`    for epoch_counter in range(epochs):`, "에포크 반복"],
         [String.raw`        print(f"에포크 {epoch_counter}")`, "`f\"...{변수}\"` 는 중괄호 자리에 값을 넣는다"],
-        [String.raw`        batch_generator = BatchGenerator(images, labels)`, "에포크마다 처음부터 다시 자른다"],
+        [String.raw`        batch_generator = BatchGenerator(images, labels, batch_size)`, "에포크마다 처음부터 다시 자른다"],
         [String.raw`        for batch_counter in range(batch_generator.num_batches):`, "배치 반복: 0 ~ 468"],
         [String.raw`            images_batch, labels_batch = batch_generator.next()`, "① 배치 뽑기"],
-        [String.raw`            loss = one_training_step(model, images_batch, labels_batch)`, "②③④"],
+        [String.raw`            loss = one_training_step(model, images_batch, labels_batch)`, "②③④⑤"],
         [String.raw`            if batch_counter % 100 == 0:`, "`%` 는 나머지. 100번에 한 번만"],
         [String.raw`                print(f"{batch_counter}번째 배치 손실: {loss:.2f}")`, "`:.2f` 는 소수 둘째 자리까지"],
       ],
     },
     {
       id: "keras-fit", t: "model.fit 한 줄 = 위의 for 문 두 겹",
-      key: "`compile` 로 손실과 옵티마이저를 정해 두면, `fit` 이 ==네 동작을 알아서 반복==한다.",
+      key: "`compile` 로 손실과 옵티마이저를 정해 두면, `fit` 이 ==다섯 동작을 알아서 반복==한다.",
+      fig: LOOP({ hi: ["loss", "update", "metrics"], title: "model.fit(x, y, epochs=5, batch_size=128)", epochT: "epochs=5 → 에포크 루프 5바퀴", batchT: "batch_size=128 → 배치 루프 469번",
+        note: { loss: "loss=...", update: "optimizer=...", metrics: "metrics=[...]" } }) +
+        "<p>fit 의 두 인자는 두 루프의 횟수를, compile 의 세 인자는 칠한 세 칸을 정한다.</p>",
       ex: `
 model.fit(x, y, epochs=5, batch_size=128)
 
 epochs=5        →  바깥 for 5바퀴
 batch_size=128  →  안쪽 for 469번
 loss            →  ③ 에서 쓸 함수
-optimizer       →  ④ 에서 쓸 규칙
+optimizer       →  ⑤ 에서 쓸 규칙
 합계            →  5 × 469 = 2345 스텝`,
       code: [
         [String.raw`model.compile(
     optimizer="adam",
     loss="sparse_categorical_crossentropy",
     metrics=["accuracy"],
-)`, "④ 갱신 규칙, ③ 손실, 사람이 볼 지표"],
+)`, "⑤ 갱신 규칙, ③ 손실, 사람이 볼 지표"],
         [String.raw`history = model.fit(
     train_images, train_labels, epochs=5, batch_size=128
 )`, "(60000, 784) 와 (60000,) 을 넘긴다. 자르기는 fit 이 한다"],
@@ -1020,13 +1167,16 @@ optimizer       →  ④ 에서 쓸 규칙
       ],
       use: [
         ["지도 학습 대부분", "분류 · 회귀 · 미세 조정은 `fit` 으로 끝난다"],
-        ["GAN 처럼 모델이 둘일 때", "한 스텝에 둘을 번갈아 고치므로 `train_step` 을 직접 쓴다"],
+        ["GAN 처럼 모델이 둘일 때", "한 스텝에 둘을 번갈아 고치므로 `train_step` 을 직접 쓴다", "https://github.com/keras-team/keras-io/blob/master/examples/generative/dcgan_overriding_train_step.py"],
       ],
-      trap: "`history.history` 는 오타가 아니다. History 객체 안의 `history` 딕셔너리다.",
+      trap: "`history.history` 의 앞은 `fit` 이 돌려준 History 객체, 뒤는 그 안의 딕셔너리다.",
     },
     {
       id: "log", t: "로그 읽기 = 손실이 줄어드는지만 본다",
       key: "`469/469` 는 끝낸 스텝 수, `loss` 는 그 에포크의 평균 손실이다. ==에포크마다 loss 가 내려가면== 배우는 중이다.",
+      fig: PLOT({ x: [0.5, 5.5], y: [0, 0.3], w: 460, h: 240, xt: [1, 2, 3, 4, 5], yt: [0, 0.1, 0.2, 0.3], xl: "에포크", yl: "loss",
+        fns: [{ f: [[1, 0.26], [2, 0.10], [3, 0.07], [4, 0.05], [5, 0.04]], dots: true, label: "훈련 손실", dy: -12 }],
+        pts: [{ x: 1, y: 0.26, label: "0.26" }, { x: 2, y: 0.10, label: "0.10", dy: -8 }, { x: 5, y: 0.04, label: "0.04", dx: 0, dy: 20, anchor: "middle" }] }),
       ex: `
 Epoch 1/5   469/469   accuracy: 0.925   loss: 0.26     # 숫자는 예시
 Epoch 2/5   469/469   accuracy: 0.969   loss: 0.10
@@ -1050,8 +1200,9 @@ Epoch 5/5   469/469   accuracy: 0.989   loss: 0.04
     {
       id: "evaluate", t: "평가는 가중치를 고치지 않는다",
       key: "`evaluate` 는 ==② 예측 ③ 손실까지==, `predict` 는 ② 예측만 한다. ④ 가 없으니 몇 번을 돌려도 모델은 그대로다.",
+      fig: b_cover(),
       ex: `
-fit       ① ② ③ ④     가중치가 바뀐다
+fit       ① ② ③ ④ ⑤   가중치가 바뀐다
 evaluate  ① ② ③       손실 · 지표만 돌려준다
 predict   ① ②         예측만 돌려준다
 
