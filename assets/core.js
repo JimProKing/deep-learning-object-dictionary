@@ -312,10 +312,11 @@ function titleHTML(t) {
   return "<span class='tk'>" + fmt(t.slice(0, i)) + "</span><span class='te'> = </span><span class='tr'>" + fmt(t.slice(i + 3)) + "</span>";
 }
 
-/* '실무에서' 참고 박스.  use = [[쓰는 곳, 한 구절 설명], ...] */
+/* '실무에서' 참고 박스.  use = [[쓰는 곳, 한 구절 설명, (선택) GitHub 주소], ...] */
 function useHTML(use) {
   if (!Array.isArray(use) || !use.length) return "";
-  return "<div class='use'><b>실무에서</b><dl>" + use.map(u => "<dt>" + fmt(u[0]) + "</dt><dd>" + fmt(u[1]) + "</dd>").join("") + "</dl></div>";
+  return "<div class='use'><b>실무에서</b><dl>" + use.map(u => "<dt>" + fmt(u[0]) + "</dt><dd>" + fmt(u[1]) +
+    (u[2] ? " <a class='ul' href='" + esc(u[2]).replace(/'/g, "%27") + "' target='_blank' rel='noopener'>코드 보기</a>" : "") + "</dd>").join("") + "</dl></div>";
 }
 
 /* 모듈 한 장 */

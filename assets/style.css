@@ -89,6 +89,7 @@ pre .c { color: #8a8f9c; } pre .s { color: #2c8a5c; } pre .n { color: #c2571a; }
 .mod .use dt { font-weight: 700; word-break: keep-all; }
 .mod .use dd { margin: 0; color: var(--ink2); word-break: keep-all; overflow-wrap: anywhere; }
 .mod .use code { background: #fff; }
+.mod .use .ul { font-size: 12.5px; font-weight: 700; color: #1f7a5c; white-space: nowrap; margin-left: 4px; text-underline-offset: 2px; }
 @media (max-width: 600px) { .mod .use dl { grid-template-columns: minmax(0, 1fr); gap: 0; } .mod .use dd { margin: 0 0 8px; } }
 .mod .trap { margin: 16px 0 0; font-size: 15.5px; color: var(--ink); padding-left: 2px; }
 .mod .trap b { color: var(--pen); margin-right: 9px; font-size: 13px; border: 1.5px solid var(--pen); border-radius: 5px; padding: 1px 6px; white-space: nowrap; }
